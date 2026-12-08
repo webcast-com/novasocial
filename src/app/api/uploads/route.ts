@@ -4,6 +4,8 @@ import path from "node:path";
 import { NextRequest, NextResponse } from "next/server";
 import { requireUser } from "@/lib/auth";
 import { hitRateLimit, rateLimitResponse } from "@/lib/ratelimit";
+import { SUPABASE_UPLOAD_BUCKET, isSupabaseConfigured } from "@/lib/supabase/config";
+import { createRouteClient } from "@/lib/supabase/server";
 
 export const runtime = "nodejs";
 
@@ -21,9 +23,12 @@ const MAX_IMAGE_BYTES = 10 * 1024 * 1024;
 const MAX_VIDEO_BYTES = 45 * 1024 * 1024;
 
 /**
- * Local development upload endpoint. The generated files are ignored by git;
- * deployers can point UPLOAD_DIR at a mounted volume. For horizontally-scaled
- * production deployments, replace this adapter with S3/R2/GCS signed uploads.
+ * Member media upload endpoint.
+ *
+ * With Supabase configured, files go to the public `uploads` Storage bucket in a
+ * per-identity folder (`<auth uid>/<member id>-<timestamp>-<uuid>.<ext>`), which
+ * the bucket's RLS policies restrict to the owner. Without Supabase (local-only
+ * development) files fall back to UPLOAD_DIR / public/uploads.
  */
 export async function POST(request: NextRequest) {
   try {
@@ -51,14 +56,47 @@ export async function POST(request: NextRequest) {
       return NextResponse.json({ success: false, error: `This ${details.mediaType} must be smaller than ${limitLabel}.` }, { status: 413 });
     }
 
+    const fileName = `${auth.id}-${Date.now()}-${randomUUID()}.${details.extension}`;
+
+    if (isSupabaseConfigured && auth.authUserId) {
+      const { supabase } = createRouteClient(request);
+      const objectPath = `${auth.authUserId}/${fileName}`;
+      const { error } = await supabase.storage
+        .from(SUPABASE_UPLOAD_BUCKET)
+        .upload(objectPath, Buffer.from(await file.arrayBuffer()), {
+          contentType: file.type,
+          cacheControl: "31536000",
+          upsert: false,
+        });
+
+      if (error) {
+        console.error("Supabase storage upload error:", error);
+        return NextResponse.json(
+          { success: false, error: `Storage upload failed: ${error.message}` },
+          { status: 502 }
+        );
+      }
+
+      const { data } = supabase.storage.from(SUPABASE_UPLOAD_BUCKET).getPublicUrl(objectPath);
+      return NextResponse.json({
+        success: true,
+        url: data.publicUrl,
+        storage: "supabase",
+        mediaType: details.mediaType,
+        name: file.name,
+        size: file.size,
+      });
+    }
+
+    // Local development fallback.
     const directory = process.env.UPLOAD_DIR || path.join(process.cwd(), "public", "uploads");
     await mkdir(directory, { recursive: true });
-    const fileName = `${auth.id}-${Date.now()}-${randomUUID()}.${details.extension}`;
     await writeFile(path.join(directory, fileName), Buffer.from(await file.arrayBuffer()));
 
     return NextResponse.json({
       success: true,
       url: `/uploads/${fileName}`,
+      storage: "local",
       mediaType: details.mediaType,
       name: file.name,
       size: file.size,

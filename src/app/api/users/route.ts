@@ -2,7 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { users } from "@/db/schema";
 import { desc, eq } from "drizzle-orm";
-import { hashPassword, newReferralCode, requireAdmin, toPublicUser } from "@/lib/auth";
+import { newReferralCode, requireAdmin, toPublicUser, usesSupabaseAuth } from "@/lib/auth";
+import { hashPassword } from "@/lib/auth-local";
+import { createAdminSupabase } from "@/lib/supabase/server";
 
 export async function GET(request: NextRequest) {
   try {
@@ -46,14 +48,44 @@ export async function POST(request: NextRequest) {
     }
 
     const newAvatar = avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(username)}`;
+    const normalizedUsername = String(username).toLowerCase().trim();
     // Admin-created accounts get a default password unless one is supplied.
-    const passwordHash = await hashPassword(
-      typeof password === "string" && password.length >= 8 ? password : "Welcome123!"
-    );
+    const chosenPassword =
+      typeof password === "string" && password.length >= 8 ? password : "Welcome123!";
+
+    // Supabase Auth owns credentials: provision the identity, then link the profile.
+    let authUserId: string | null = null;
+    let passwordHash: string | null = null;
+
+    if (usesSupabaseAuth) {
+      const admin = createAdminSupabase();
+      if (!admin) {
+        return NextResponse.json(
+          { success: false, error: "SUPABASE_SECRET_KEY is required to provision accounts." },
+          { status: 500 }
+        );
+      }
+      const { data: created, error: authError } = await admin.auth.admin.createUser({
+        email: `${normalizedUsername}@members.vibepulse.app`,
+        password: chosenPassword,
+        email_confirm: true,
+        user_metadata: { username: normalizedUsername, name },
+      });
+      if (authError || !created.user) {
+        return NextResponse.json(
+          { success: false, error: authError?.message || "Could not create the auth identity." },
+          { status: 400 }
+        );
+      }
+      authUserId = created.user.id;
+    } else {
+      passwordHash = await hashPassword(chosenPassword);
+    }
 
     const inserted = await db.insert(users).values({
       name,
-      username: username.toLowerCase().trim(),
+      username: normalizedUsername,
+      authUserId,
       passwordHash,
       avatarUrl: newAvatar,
       role: role === "admin" ? "admin" : "user",

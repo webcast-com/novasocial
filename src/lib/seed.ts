@@ -20,11 +20,14 @@ import {
   savedPosts,
   communityMemberships,
 } from "@/db/schema";
-import { count, eq, isNull } from "drizzle-orm";
-import { hashPassword } from "@/lib/auth";
+import { count, eq, isNotNull, isNull } from "drizzle-orm";
+import { hashPassword } from "@/lib/auth-local";
+import { usesSupabaseAuth } from "@/lib/auth";
 
 // All seed/demo accounts share this password (see README). It only exists to
 // make local development and demos possible — change it in production seeds.
+// Credentials themselves live in Supabase Auth (see scripts/seed-supabase-auth.mjs);
+// these rows are the application profiles that get linked to those identities.
 export const SEED_DEMO_PASSWORD = "password123";
 
 export async function ensureSeeded() {
@@ -108,8 +111,10 @@ export async function ensureSeeded() {
     },
   ]);
 
-  // 2. Insert Users (all demo accounts share SEED_DEMO_PASSWORD)
-  const demoPasswordHash = await hashPassword(SEED_DEMO_PASSWORD);
+  // 2. Insert member profiles. With Supabase Auth the credentials live in
+  //    auth.users (see scripts/seed-supabase-auth.mjs); local mode keeps scrypt
+  //    hashes so offline demos can still sign in.
+  const demoPasswordHash = usesSupabaseAuth ? null : await hashPassword(SEED_DEMO_PASSWORD);
   const insertedUsers = await db.insert(users).values([
     {
       name: "Elena Rostova",
@@ -594,12 +599,18 @@ export async function ensureNewFeaturesSeeded() {
       if (rows.length > 0) await db.insert(communityMemberships).values(rows);
     }
 
-    // B3. Backfill accounts without a password so they can sign in
-    const passwordless = await db.select({ id: users.id }).from(users).where(isNull(users.passwordHash)).limit(500);
-    if (passwordless.length > 0) {
-      const backfillHash = await hashPassword(SEED_DEMO_PASSWORD);
-      for (const row of passwordless) {
-        await db.update(users).set({ passwordHash: backfillHash }).where(eq(users.id, row.id));
+    // B3. Credentials live in Supabase Auth. With Supabase, clear any legacy
+    // hashes so they cannot be reused. In local mode keep scrypt hashes (and
+    // backfill any account missing one) so offline demos can still sign in.
+    if (usesSupabaseAuth) {
+      await db.update(users).set({ passwordHash: null }).where(isNotNull(users.passwordHash));
+    } else {
+      const passwordless = await db.select({ id: users.id }).from(users).where(isNull(users.passwordHash)).limit(500);
+      if (passwordless.length > 0) {
+        const backfillHash = await hashPassword(SEED_DEMO_PASSWORD);
+        for (const row of passwordless) {
+          await db.update(users).set({ passwordHash: backfillHash }).where(eq(users.id, row.id));
+        }
       }
     }
 

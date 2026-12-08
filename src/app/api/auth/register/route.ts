@@ -2,13 +2,9 @@ import { NextRequest, NextResponse } from "next/server";
 import { db } from "@/db";
 import { referrals, users } from "@/db/schema";
 import { and, eq, ne } from "drizzle-orm";
-import {
-  createSession,
-  hashPassword,
-  newReferralCode,
-  setSessionCookie,
-  toPublicUser,
-} from "@/lib/auth";
+import { newReferralCode, toPublicUser, usesSupabaseAuth } from "@/lib/auth";
+import { applyAuthCookies, createRouteClient } from "@/lib/supabase/server";
+import { createSession, hashPassword, setSessionCookie } from "@/lib/auth-local";
 import { awardPoints } from "@/lib/gamification";
 import { createNotification } from "@/lib/notify";
 import { publish } from "@/lib/realtime";
@@ -57,7 +53,35 @@ export async function POST(request: NextRequest) {
       if (refRows.length > 0) referrer = refRows[0];
     }
 
-    const passwordHash = await hashPassword(password);
+    // Credentials: Supabase Auth in production, scrypt locally (AUTH_MODE=local).
+    const supabaseAuth = usesSupabaseAuth ? createRouteClient(request) : null;
+    const email = `${username}@members.vibepulse.app`;
+    let authUserId: string | null = null;
+    let hasActiveSession = false;
+
+    if (supabaseAuth) {
+      const { data: authData, error: authError } = await supabaseAuth.supabase.auth.signUp({
+        email,
+        password,
+        options: { data: { username, name } },
+      });
+
+      if (authError || !authData.user) {
+        const alreadyRegistered = /registered|already/i.test(authError?.message ?? "");
+        return NextResponse.json(
+          {
+            success: false,
+            error: alreadyRegistered
+              ? "That username is already taken. Try another one."
+              : authError?.message || "Could not create your account. Please try again.",
+          },
+          { status: alreadyRegistered ? 409 : 400 }
+        );
+      }
+
+      authUserId = authData.user.id;
+      hasActiveSession = Boolean(authData.session);
+    }
 
     let inserted;
     try {
@@ -66,7 +90,8 @@ export async function POST(request: NextRequest) {
         .values({
           name,
           username,
-          passwordHash,
+          authUserId,
+          passwordHash: supabaseAuth ? null : await hashPassword(password),
           avatarUrl: `https://api.dicebear.com/7.x/avataaars/svg?seed=${encodeURIComponent(username)}`,
           role: "user",
           referralCode: newReferralCode(username),
@@ -78,6 +103,8 @@ export async function POST(request: NextRequest) {
         })
         .returning();
     } catch (err: any) {
+      // The member can retry with another username; the stray auth identity is
+      // unlinked and can be cleaned up by an administrator.
       if (String(err?.message || err).includes("username")) {
         return NextResponse.json(
           { success: false, error: "That username is already taken. Try another one." },
@@ -141,14 +168,30 @@ export async function POST(request: NextRequest) {
       }
     }
 
-    const { token, expiresAt } = await createSession(newUser.id);
+    if (!supabaseAuth) {
+      // Local mode: issue the opaque session cookie directly.
+      const { token, expiresAt } = await createSession(newUser.id);
+      const response = NextResponse.json({
+        success: true,
+        user: toPublicUser(newUser),
+        referralAttributed: Boolean(referrer && referrer.id !== newUser.id),
+        authMode: "local",
+      });
+      setSessionCookie(response, token, expiresAt);
+      return response;
+    }
+
     const response = NextResponse.json({
       success: true,
       user: toPublicUser(newUser),
       referralAttributed: Boolean(referrer && referrer.id !== newUser.id),
+      authMode: "supabase",
+      // Email confirmation may be enabled on the project; the member could need
+      // one extra step before the session becomes active.
+      needsEmailConfirmation: !hasActiveSession,
+      email,
     });
-    setSessionCookie(response, token, expiresAt);
-    return response;
+    return applyAuthCookies(response, supabaseAuth.jar);
   } catch (error: any) {
     console.error("Register error:", error);
     return NextResponse.json(
