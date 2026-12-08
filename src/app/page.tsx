@@ -107,6 +107,9 @@ export default function Home() {
 
   const bootstrapAndInit = async () => {
     setLoading(true);
+    // The export is static: if Supabase is unreachable or slow, the page must
+    // still render (the sign-in screen works offline). `finally` clears the
+    // boot skeleton in every case, including a request that never settles.
     try {
       // Seeds an EMPTY database on first run (a no-op for every later visit).
       await callRpc("bootstrap");
@@ -122,7 +125,10 @@ export default function Home() {
   };
 
   useEffect(() => {
+    // Belt and braces: never let a hung request leave the boot skeleton up.
+    const failsafe = window.setTimeout(() => setLoading(false), 12_000);
     bootstrapAndInit();
+    return () => window.clearTimeout(failsafe);
   }, []);
 
   const handleAuthenticated = async (user: User) => {
