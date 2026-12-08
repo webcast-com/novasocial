@@ -1,27 +1,26 @@
 // Next.js configuration used ONLY by the GitHub Pages workflow.
 //
-// GitHub Pages serves static files, so `.github/workflows/nextjs.yml` copies
-// this file over `next.config.ts` before running `next build`. Both files export
-// a static site; this one only adds the `basePath` the `github.io` project page
-// needs (the custom domain is served from the root).
+// Both this file and `next.config.ts` produce a static export; this one exists
+// so the `.github/workflows/nextjs.yml` build can opt into a `basePath`.
 //
-// `basePath` is detected from `GITHUB_REPOSITORY` so the same file works for
-// both URLs GitHub Pages serves:
-//   * https://webcast-com.github.io/novasocial  → basePath "/novasocial"
-//   * https://nova.hyper.co.ke                  → no basePath (custom domains
-//     are served from the root, for the repo and for any other proxy)
+// The production site is served from the custom domain root
+// (https://nova.hyper.co.ke), so `basePath` MUST stay empty there — a prefix
+// makes every `_next/static/…` reference 404 and the page never hydrates.
+// The `github.io/novasocial` project page is a preview of the same build and is
+// only served with a prefix when the workflow explicitly asks for one:
+//
+//   NEXT_PUBLIC_BASE_PATH=/novasocial  → https://webcast-com.github.io/novasocial
+//   (unset)                            → https://nova.hyper.co.ke
 import type { NextConfig } from "next";
 
-const repo = (process.env.GITHUB_REPOSITORY ?? "").toLowerCase();
-const isProjectPage = repo === "webcast-com/novasocial";
-const basePath = isProjectPage ? "/novasocial" : "";
+const basePath = process.env.NEXT_PUBLIC_BASE_PATH ?? "";
 
 const nextConfig: NextConfig = {
   output: "export",
   images: { unoptimized: true },
+  trailingSlash: true,
   basePath,
-  assetPrefix: basePath ? `${basePath}/` : undefined,
-  env: { NEXT_PUBLIC_BASE_PATH: basePath },
+  assetPrefix: basePath || undefined,
   // Keep the sandbox preview proxy working when this config is used locally.
   allowedDevOrigins: ["*.e2b.app", "localhost:3000"],
 };

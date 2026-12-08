@@ -314,7 +314,7 @@ export default function Home() {
               {activeTab === "chat" && <CommunityChat currentUser={currentUser} allUsers={allUsers} onReward={handleReward} onShowToast={(msg, pts, err) => addToast(msg, pts, err)} />}
               {activeTab === "quests" && <QuestsAndStreaks currentUser={currentUser} onReward={handleReward} onShowToast={(msg, pts, err) => addToast(msg, pts, err)} />}
               {activeTab === "referrals" && <ReferralHub currentUser={currentUser} onReward={handleReward} onUserCreated={(u)=>setAllUsers(prev=>[...prev, u])} onShowToast={(msg, pts, err)=>addToast(msg, pts, err)} />}
-              {activeTab === "leaderboard" && <LeaderboardView users={allUsers} currentUser={currentUser} onSelectUser={(u)=>{ window.location.href = `/profile?userId=${u.id}`; }} />}
+              {activeTab === "leaderboard" && <LeaderboardView users={allUsers} currentUser={currentUser} onSelectUser={(u)=>{ window.location.href = `/profile/?userId=${u.id}`; }} />}
               {activeTab === "timeline" && <ActivityTimeline currentUser={currentUser} allUsers={allUsers} onReward={handleReward} onShowToast={(msg, pts, err)=>addToast(msg, pts, err)} />}
               {activeTab === "rewards" && <RewardsStore currentUser={currentUser} onRefreshUser={()=>currentUser && fetchUsers(currentUser.id)} onShowToast={(msg, pts, err)=>addToast(msg, pts, err)} />}
               {activeTab === "rules" && <AdminRuleEngine currentUser={currentUser} onShowToast={(msg, pts, err)=>addToast(msg, pts, err)} />}

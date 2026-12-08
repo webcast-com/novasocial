@@ -112,7 +112,7 @@ export default function Navbar({
               <>
                 <NotificationBell userId={currentUser.id} realtimeSignal={notificationSignal} />
                 <a
-                  href="/profile"
+                  href="/profile/"
                   className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition-all"
                 >
                   <UserCircle2 className="w-4 h-4 text-indigo-400" />
@@ -197,7 +197,7 @@ export default function Navbar({
                       </button>
 
                       <a
-                        href="/profile"
+                        href="/profile/"
                         className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl hover:bg-slate-800/80 text-left transition-all"
                       >
                         <UserCircle2 className="w-4 h-4 text-indigo-400" />
