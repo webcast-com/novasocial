@@ -145,7 +145,7 @@ function JoinContent() {
                   className="w-full bg-slate-950 border border-slate-700 rounded-2xl pl-10 pr-4 py-3 text-sm text-white focus:outline-none focus:border-indigo-500 transition-colors"
                 />
               </div>
-              <p className="text-[10px] text-slate-500 mt-1">Stored as a salted scrypt hash — never in plain text.</p>
+              <p className="text-[10px] text-slate-500 mt-1">Secured by Supabase Auth — your password is never stored in this app.</p>
             </div>
 
             <button

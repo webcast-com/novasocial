@@ -345,10 +345,10 @@ export default function Home() {
                 <span className="font-black text-white">VibePulse</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase">Live</span>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">Realtime gamified loyalty engine. Next.js + Drizzle + PostgreSQL + SSE. Earn points for every meaningful interaction.</p>
+              <p className="text-xs text-slate-400 leading-relaxed">Realtime gamified loyalty engine. Next.js + Supabase (Postgres, Auth, Storage, Realtime). Earn points for every meaningful interaction.</p>
               <div className="flex items-center gap-2 pt-1">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Built with</span>
-                <span className="text-xs">⚡ Next.js 16 • 🐘 Postgres • 🎨 Tailwind • 🔔 SSE</span>
+                <span className="text-xs">⚡ Next.js 16 • 🐘 Supabase • 🎨 Tailwind • 🔔 Realtime</span>
               </div>
             </div>
             {[
