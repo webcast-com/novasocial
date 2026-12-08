@@ -17,6 +17,7 @@ import {
   Ticket,
 } from "lucide-react";
 import type { User } from "@/types";
+import { registerMember, signIn } from "@/lib/client/api";
 
 interface Props {
   onAuthenticated: (user: User) => void;
@@ -37,25 +38,17 @@ export default function AuthGate({ onAuthenticated, defaultReferralCode = "" }: 
     setError("");
     setLoading(true);
     try {
-      const endpoint = mode === "login" ? "/api/auth/login" : "/api/auth/register";
-      const payload =
+      const data =
         mode === "login"
-          ? { username: username.trim(), password }
-          : {
-              name: name.trim(),
-              username: username.trim(),
+          ? await signIn(username, password)
+          : await registerMember({
+              name,
+              username,
               password,
               referralCode: referralCode.trim() || undefined,
-            };
+            });
 
-      const res = await fetch(endpoint, {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(payload),
-      });
-      const data = await res.json();
-
-      if (!data.success) {
+      if (!data.success || !data.user) {
         setError(data.error || "Authentication failed. Please try again.");
         return;
       }

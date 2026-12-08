@@ -1,7 +1,13 @@
-# Sample workflow for building and deploying a Next.js site to GitHub Pages
+# Deploys the static GitHub Pages build.
 #
-# To get started with Next.js see: https://nextjs.org/docs/getting-started
+# GitHub Pages only serves static files, and this site is a static export: the
+# browser talks to Supabase directly (PostgREST + `app_rpc` + Storage), so the
+# build has no server routes to exclude. `output: "export"` is already set in
+# `next.config.ts`; copying `next.pages.config.ts` only swaps `basePath` in for
+# the `github.io/novasocial` project page.
 #
+# `next.pages.config.ts` only differs from `next.config.ts` by the `basePath`
+# used for the `github.io/novasocial` project page.
 name: Deploy Next.js site to Pages
 
 on:
@@ -55,12 +61,8 @@ jobs:
           cache: ${{ steps.detect-package-manager.outputs.manager }}
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        with:
-          # Automatically inject basePath in your Next.js configuration file and disable
-          # server side image optimization (https://nextjs.org/docs/api-reference/next/image#unoptimized).
-          #
-          # You may remove this line if you want to manage the configuration yourself.
-          static_site_generator: next
+      - name: Enable Next.js static export
+        run: cp next.pages.config.ts next.config.ts
       - name: Restore cache
         uses: actions/cache@v4
         with:

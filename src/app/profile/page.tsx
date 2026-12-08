@@ -23,6 +23,7 @@ import {
   Users,
 } from "lucide-react";
 import { format } from "date-fns";
+import { callRpc, getCurrentUser, listUsers, profileStats, toPublicUser } from "@/lib/client/api";
 
 const GENDER_OPTIONS = [
   { value: "", label: "Prefer not to say" },
@@ -69,13 +70,8 @@ function ProfileContent() {
   };
 
   const loadSocialStats = async (profileId: number) => {
-    try {
-      const res = await fetch(`/api/social?profileId=${profileId}`);
-      const data = await res.json();
-      if (data.success && data.stats) setSocialStats(data.stats);
-    } catch {
-      // Social counts are supplementary to the profile and should not block it.
-    }
+    const data = await profileStats(profileId);
+    if (data.success && data.stats) setSocialStats(data.stats);
   };
 
   const handleToggleFollow = async () => {
@@ -88,20 +84,16 @@ function ProfileContent() {
 
     setFollowing(true);
     try {
-      const res = await fetch("/api/social", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_follow", profileId: user.id }),
+      const data = await callRpc<{ stats: SocialProfileStats; message: string }>("toggle_follow", {
+        profileId: user.id,
       });
-      const data = await res.json();
       if (data.success) {
-        setSocialStats(data.stats);
+        if (data.stats) setSocialStats(data.stats);
+        else void loadSocialStats(user.id);
         showToast(data.message || "Creator connection updated.");
       } else {
         showToast(data.error || "Could not update your following list.", true);
       }
-    } catch {
-      showToast("Could not update your following list.", true);
     } finally {
       setFollowing(false);
     }
@@ -111,22 +103,14 @@ function ProfileContent() {
     const init = async () => {
       setLoading(true);
       try {
-        // Identity comes from the verified server session.
-        let sessionUser: User | null = null;
-        try {
-          const meRes = await fetch("/api/auth/me");
-          const meData = await meRes.json();
-          if (meData.success && meData.user) {
-            sessionUser = meData.user;
-            setMe(meData.user);
-          }
-        } catch {}
+        // Identity comes from the verified Supabase session.
+        const sessionUser = await getCurrentUser();
+        if (sessionUser) setMe(sessionUser);
 
         // Determine which profile to show: ?userId= > session user
         const paramId = searchParams.get("userId");
 
-        const res = await fetch("/api/users");
-        const data = await res.json();
+        const data = await listUsers();
         if (data.success) {
           setAllUsers(data.users);
           let target: User | undefined;
@@ -168,21 +152,18 @@ function ProfileContent() {
     }
     setSaving(true);
     try {
-      const res = await fetch(`/api/users/${user.id}`, {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: editName.trim(),
-          bio: editBio.trim(),
-          location: editLocation.trim(),
-          gender: editGender,
-          avatarUrl: editAvatar.trim(),
-        }),
+      const data = await callRpc<{ user: any; message: string }>("update_profile", {
+        userId: user.id,
+        name: editName.trim(),
+        bio: editBio.trim(),
+        location: editLocation.trim(),
+        gender: editGender,
+        avatarUrl: editAvatar.trim(),
       });
-      const data = await res.json();
-      if (data.success) {
-        setUser(data.user);
-        setAllUsers((prev) => prev.map((u) => (u.id === data.user.id ? data.user : u)));
+      if (data.success && data.user) {
+        const updated = toPublicUser(data.user);
+        setUser(updated);
+        setAllUsers((prev) => prev.map((u) => (u.id === updated.id ? updated : u)));
         setSavedFlash(true);
         setTimeout(() => setSavedFlash(false), 2000);
         showToast("Profile settings saved successfully!");
@@ -205,7 +186,7 @@ function ProfileContent() {
   const referralLink =
     typeof window !== "undefined" && user
       ? `${window.location.origin}/join?ref=${user.referralCode}`
-      : `https://vibepulse.io/join?ref=${user?.referralCode || "PULSE"}`;
+      : `https://nova.hyper.co.ke/join?ref=${user?.referralCode || "PULSE"}`;
 
   if (loading) {
     return (

@@ -19,6 +19,7 @@ import {
   Target,
   X,
 } from "lucide-react";
+import { callRpc, listIdeas } from "@/lib/client/api";
 import { formatDistanceToNow } from "date-fns";
 import type { IdeaImpact, IdeaItem, IdeaStatus, User } from "@/types";
 
@@ -91,20 +92,12 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
   const fetchIdeas = useCallback(async () => {
     setLoading(true);
     try {
-      const params = new URLSearchParams({ sort });
-      if (category !== "All") params.set("category", category);
-      if (status !== "All") params.set("status", status);
-      if (search.trim()) params.set("q", search.trim());
-
-      const response = await fetch(`/api/ideas?${params.toString()}`);
-      const data = await response.json();
+      const data = await listIdeas({ sort, category, status, q: search.trim() });
       if (data.success) {
         setIdeas(data.ideas || []);
       } else {
         onShowToast(data.error || "Could not load the ideas backlog.", undefined, true);
       }
-    } catch {
-      onShowToast("Could not connect to the ideas backlog.", undefined, true);
     } finally {
       setLoading(false);
     }
@@ -134,12 +127,7 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
 
     setSubmitting(true);
     try {
-      const response = await fetch("/api/ideas", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(draft),
-      });
-      const data = await response.json();
+      const data = await callRpc("idea_create", draft);
       if (!data.success) {
         onShowToast(data.error || "Your idea could not be submitted.", undefined, true);
         return;
@@ -166,12 +154,7 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
 
     setVotingIds((ids) => [...ids, idea.id]);
     try {
-      const response = await fetch("/api/ideas", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_vote", ideaId: idea.id }),
-      });
-      const data = await response.json();
+      const data = await callRpc("idea_vote", { ideaId: idea.id });
       if (!data.success) {
         onShowToast(data.error || "Vote could not be updated.", undefined, true);
         return;
@@ -194,12 +177,7 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
 
     setUpdatingId(idea.id);
     try {
-      const response = await fetch("/api/ideas", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "update_status", ideaId: idea.id, status: nextStatus }),
-      });
-      const data = await response.json();
+      const data = await callRpc("idea_status", { ideaId: idea.id, status: nextStatus });
       if (!data.success) {
         onShowToast(data.error || "Roadmap status could not be updated.", undefined, true);
         return;

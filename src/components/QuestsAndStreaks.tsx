@@ -15,6 +15,7 @@ import {
   Calendar,
   ChevronRight,
 } from "lucide-react";
+import { callRpc, listQuests } from "@/lib/client/api";
 
 interface Props {
   currentUser: User | null;
@@ -32,14 +33,11 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
   const fetchQuestsData = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/quests");
-      const data = await res.json();
+      const data = await listQuests();
       if (data.success) {
         setQuests(data.quests);
         setStreakInfo(data.userStreakInfo);
       }
-    } catch (e) {
-      console.error("Fetch quests error:", e);
     } finally {
       setLoading(false);
     }
@@ -56,18 +54,9 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
     }
     setClaimingId(questId);
     try {
-      const res = await fetch("/api/quests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "claim_quest",
-          userId: currentUser.id,
-          questId,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("quest_claim", { questId });
       if (data.success) {
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Quest claimed!");
         fetchQuestsData();
         if (data.reward) {
           onReward(data.reward);
@@ -89,17 +78,9 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
     }
     setCheckingIn(true);
     try {
-      const res = await fetch("/api/quests", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "streak_checkin",
-          userId: currentUser.id,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("streak_checkin");
       if (data.success) {
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Quest claimed!");
         fetchQuestsData();
         if (data.reward) {
           onReward(data.reward);

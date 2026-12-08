@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { User, RewardItem, UserRedemptionItem } from "@/types";
 import { Gift, Zap, ShoppingBag, CheckCircle, Tag, Lock, Sparkles, RefreshCw, AlertCircle } from "lucide-react";
+import { callRpc, listRewards } from "@/lib/client/api";
 import { formatDistanceToNow } from "date-fns";
 
 interface Props {
@@ -21,17 +22,11 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
   const fetchRewardsData = async () => {
     setLoading(true);
     try {
-      const query = currentUser ? `?userId=${currentUser.id}` : "";
-      const res = await fetch(`/api/rewards${query}`);
-      const data = await res.json();
+      const data = await listRewards();
       if (data.success) {
         setRewards(data.rewards);
-        if (data.userRedemptions) {
-          setRedemptions(data.userRedemptions);
-        }
+        if (data.userRedemptions) setRedemptions(data.userRedemptions);
       }
-    } catch (err) {
-      console.error(err);
     } finally {
       setLoading(false);
     }
@@ -57,17 +52,9 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
 
     setRedeemingId(reward.id);
     try {
-      const res = await fetch("/api/rewards", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          rewardId: reward.id,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("redeem", { rewardId: reward.id });
       if (data.success) {
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Reward redeemed!");
         onRefreshUser();
         fetchRewardsData();
         setActiveSubTab("vault");

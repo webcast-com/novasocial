@@ -15,6 +15,7 @@ import {
   Lock,
   Smile,
 } from "lucide-react";
+import { callRpc, listChatGroups, listChatMessages } from "@/lib/client/api";
 import { formatDistanceToNow } from "date-fns";
 import { useRealtime } from "@/hooks/useRealtime";
 import CommunityRoster from "@/components/CommunityRoster";
@@ -46,16 +47,13 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
   const fetchGroups = async (autoSelectFirst = false) => {
     setLoadingGroups(true);
     try {
-      const res = await fetch("/api/chat");
-      const data = await res.json();
+      const data = await listChatGroups();
       if (data.success) {
         setGroups(data.groups);
         if (autoSelectFirst && data.groups.length > 0 && !selectedGroup) {
           setSelectedGroup(data.groups[0]);
         }
       }
-    } catch (e) {
-      console.error("Fetch groups error:", e);
     } finally {
       setLoadingGroups(false);
     }
@@ -64,13 +62,8 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
   const fetchMessages = async (groupId: number) => {
     setLoadingMessages(true);
     try {
-      const res = await fetch(`/api/chat?groupId=${groupId}`);
-      const data = await res.json();
-      if (data.success) {
-        setMessages(data.messages);
-      }
-    } catch (e) {
-      console.error("Fetch messages error:", e);
+      const data = await listChatMessages(groupId);
+      if (data.success) setMessages(data.messages);
     } finally {
       setLoadingMessages(false);
     }
@@ -113,17 +106,10 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
 
     setSending(true);
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "send",
-          groupId: selectedGroup.id,
-          senderId: currentUser.id,
-          content: inputContent.trim(),
-        }),
+      const data = await callRpc("chat_send", {
+        groupId: selectedGroup.id,
+        content: inputContent.trim(),
       });
-      const data = await res.json();
       if (data.success) {
         setInputContent("");
         fetchMessages(selectedGroup.id);
@@ -153,24 +139,17 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
 
     setCreating(true);
     try {
-      const res = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "create_group",
-          name: newGroupName.trim(),
-          description: newGroupDescription.trim(),
-          category: newGroupCategory,
-          isDirect: isDirectChat,
-          senderId: currentUser.id,
-        }),
+      const data = await callRpc("chat_create_group", {
+        name: newGroupName.trim(),
+        description: newGroupDescription.trim(),
+        category: newGroupCategory,
+        isDirect: isDirectChat,
       });
-      const data = await res.json();
       if (data.success) {
         setShowNewGroupModal(false);
         setNewGroupName("");
         setNewGroupDescription("");
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Channel created.");
         await fetchGroups();
         setSelectedGroup(data.group);
       } else {

@@ -1,6 +1,6 @@
 # VibePulse (NovaSocial)
 
-A realtime, gamified community loyalty platform built with **Next.js 16 (App Router)**, **React 19**, **Drizzle ORM + PostgreSQL**, **Tailwind CSS 4**, and server-sent events (SSE) for realtime updates.
+A realtime, gamified community loyalty platform built with **Next.js 16 (App Router)**, **React 19**, **Tailwind CSS 4**, and **Supabase** (Postgres, Auth, Storage, Realtime). The site is a fully static export published on GitHub Pages; every read and write goes browser → Supabase.
 
 Members earn points for posts, comments, reactions, shares, referrals, daily streaks, quests, and well-framed product ideas; climb five tiers from 🌱 Novice to 👑 Pulse Grandmaster; and redeem points in the rewards store. Admins control the points economy live through the Rule Engine and Flash Events (2X/3X multipliers).
 
@@ -12,17 +12,17 @@ The **Ideas Hub & Public Roadmap** turns community feedback into a structured de
 - One member, one vote per idea — a database unique index protects the signal from duplicate voting.
 - Search, category/status filtering, and popular/newest sorting make larger backlogs manageable.
 - Ideas visibly move through **Open → Planned → In progress → Shipped** (or *Not planned*), with admin-only status control.
-- Authors receive a private notification when an administrator advances their idea, and live clients refresh through SSE.
+- Authors receive a private notification when an administrator advances their idea, and live clients refresh through Supabase Realtime.
 - Submissions earn a capped, configurable `idea_submitted` reward rule, available in the admin Rule Engine.
 
 ## Creator studio, live community, and device-first media
 
 This release extends VibePulse into a device-first creator and community platform:
 
-- **Device media upload** for JPG/PNG/WebP/GIF images and MP4/WebM/MOV videos—no pasted URLs required. Development uploads are stored under ignored `public/uploads`; use an S3/R2/GCS adapter or shared mounted `UPLOAD_DIR` for production.
+- **Device media upload** for JPG/PNG/WebP/GIF images and MP4/WebM/MOV videos — no pasted URLs required. Files go to the public `uploads` Storage bucket under the uploader's identity folder.
 - **VibeReels** gives member-uploaded vertical videos their own immersive feed, with reactions, saves, and native sharing.
 - **Private Messages** provide authenticated one-to-one conversations. Only the two conversation participants can read or send messages.
-- **Live video and audio rooms** use browser WebRTC with authenticated SSE signaling for small community broadcasts. A TURN service should be configured alongside the included STUN server for production NAT reliability.
+- **Live video and audio rooms** use browser WebRTC with Supabase broadcast-channel signaling for small community broadcasts. A TURN service should be configured alongside the included STUN server for production NAT reliability.
 - **Community rosters** show members and moderators; channel owners, moderators, and admins can promote or demote member moderators. Community chat now requires membership.
 - Mobile-safe viewport metadata, safe-area styling, minimum touch-friendly control sizing, and responsive media handling support phones, tablets, and desktop browsers.
 
@@ -35,157 +35,176 @@ The community feed now behaves more like a complete social product:
 - Use platform-native sharing intents for **WhatsApp, Telegram, X, LinkedIn, Facebook, email**, device share sheets, or a direct-copy link.
 - Shares remain an earned activity through the existing capped `post_shared` rule; follows and saves deliberately earn no points, preventing social-graph farming.
 
-Run `npm run db:push` after pulling these upgrades so PostgreSQL creates the feedback, social graph, community membership, private messaging, and live-room tables.
-
 ---
 
 ## Quick start
 
 ```bash
 npm install
-
-# 1. Start a local Postgres (zero-install, PGlite WASM server on :5432)
-npm run db:dev
-
-# 2. In another terminal — create the tables
-npm run db:push
-
-# 3. Start the app (loads DATABASE_URL from .env.local automatically)
-npm run dev
+cp .env.example .env.local      # Supabase URL + publishable key
+npm run dev                     # http://localhost:3000
 ```
 
-Open http://localhost:3000 — the first load seeds the demo database. You'll land on the **sign-in / join screen** (the app is members-only).
+The development server honours the production URL/key baked into
+`src/lib/supabase/config.ts`, and `.env.local` overrides them. There is no local
+database to boot: the browser talks straight to the project in
+`NEXT_PUBLIC_SUPABASE_URL`.
 
-### Demo accounts (seeded)
+### Create the first member
 
-| Username | Role | Points | Password |
-|---|---|---|---|
-| `elena_tech` | user | 1,680 | `password123` |
-| `marcus_dev` | user | 920 | `password123` |
-| `priya_pulse` | user | 460 | `password123` |
-| `devon_w` | user | 190 | `password123` |
-| `admin_maya` | **admin** | 3,450 | `password123` |
+Open `/join` and register. The first account becomes the admin (the SQL function
+grants `admin` to the first profile and 3,000+ points), so do this before opening
+registration to anyone else.
 
-> ⚠️ The demo password exists for local development only. Change it in any real deployment.
+Demo accounts are **not** seeded in production — the economy (7 activity rules,
+4 quests, 6 rewards, 3 chat channels, 1 flash event) is seeded by
+`app_bootstrap`, which runs on first page load.
 
-### Supabase (Auth, Storage, Realtime)
-
-This project runs on Supabase end to end:
+### Supabase (the entire backend)
 
 | Concern | Where it lives |
 |---|---|
-| Postgres schema | `supabase/migrations/20261208000000_initial_schema.sql` (generated from `src/db/schema.ts`) |
-| Credentials + sessions | Supabase Auth; `users.auth_user_id` links an auth identity to the member profile |
-| Media uploads | public `uploads` Storage bucket, per-identity folders |
-| Authorization | Row Level Security on every table (`app_user_id()` / `is_app_admin()` helpers) |
+| Postgres schema + RLS | `supabase/migrations/*.sql` |
+| Credentials + sessions | Supabase Auth; `users.auth_user_id` links an identity to a profile |
+| Reads | Browser → PostgREST with the publishable key, filtered by RLS |
+| Writes | `app_rpc` / `app_rpc_ext` SECURITY DEFINER functions |
+| Media uploads | public `uploads` bucket, `<auth uid>/…` folders |
+| Realtime | Postgres changes + broadcast channels in `src/hooks/useRealtime.ts` |
 
-Set up:
+Members sign in with a **username**; the client derives the Supabase Auth email
+as `<username>@members.vibepulse.app`. `app_signup()` rejects identities whose
+email is not on that domain, so the Auth project cannot be used as a general
+account store.
 
-```bash
-# 1. Configure the app (publishable key is browser-safe; secret key is server-only)
-cp .env.example .env.local
-
-# 2. Apply the schema + RLS + Storage bucket
-supabase db push          # or paste the migration file into the SQL editor
-
-# 3. Create Supabase Auth identities for the seeded demo members
-npm run seed:auth
-
-# 4. Run the app
-npm run dev
-```
-
-Members sign in with a **username**; the app derives the Supabase Auth email as
-`<username>@members.vibepulse.app`. Accounts created before the migration are
-linked to a Supabase identity on their first successful sign-in.
-
-#### Auth modes
-
-* `AUTH_MODE=supabase` (default when the Supabase env vars are set) — Supabase
-  Auth issues and refreshes the session cookies; middleware keeps them fresh.
-* `AUTH_MODE=local` — the built-in scrypt + session-cookie implementation, for
-  offline development or CI where the machine cannot reach `*.supabase.co`.
-  The demo password still works because the local seed keeps password hashes.
+Apply schema changes with the Supabase CLI or by pasting a migration into the SQL
+editor (`supabase db push`). The migrations are written to be idempotent.
 
 #### Security notes
 
-* Every public table has RLS enabled. `anon` can read community content only;
-  writes require an authenticated member and ownership checks.
-* Password hashes and `auth_user_id` are never granted to client roles, and
-  `users` exposes only public profile columns.
+* Every public table has RLS enabled. `anon` reads community content only.
+* `users` is **column-granted**: only public profile columns are selectable, and
+  `password_hash` / `auth_user_id` are never exposed to a client role.
 * The points economy (`activity_logs`, `notifications`, quests, rewards,
-  referrals) is write-locked to trusted server code, so members cannot mint
-  points from the browser.
+  referrals, `user_*` progress) is **read-only for clients and written only by
+  SECURITY DEFINER functions**, so nobody can mint points from the browser.
+* Only `app_rpc`, `app_rpc_ext` and `app_rpc_member` are executable by
+  `anon`/`authenticated`; the internal helpers are revoked
+  (`20261208002000_harden_public_access.sql`).
 * Storage writes are restricted to `<auth uid>/…` folders.
 
 ### Environment
 
-Copy `.env.example` to `.env.local` and adjust:
-
 ```
-DATABASE_URL=postgresql://postgres:postgres@127.0.0.1:5432/app_db
+NEXT_PUBLIC_SUPABASE_URL=https://skppxomyemerpftfrhdi.supabase.co
+NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
+NEXT_PUBLIC_SITE_URL=https://nova.hyper.co.ke
 ```
 
-`npm run db:dev` starts a matching throwaway Postgres (data in `./.pglite`, git-ignored). To use a real Postgres (Docker, RDS, Neon…), just change `DATABASE_URL` and run `npm run db:push`.
+Both `NEXT_PUBLIC_*` values are browser-safe and are also baked into
+`src/lib/supabase/config.ts` as build-time defaults, so a fork can build without
+any environment at all.
 
 ### Useful scripts
 
 | Command | Purpose |
 |---|---|
 | `npm run dev` | Next.js dev server |
-| `npm run build` / `start` | Production build / serve |
-| `npm run db:dev` | Local PGlite Postgres on :5432 |
-| `npm run db:push` | Push Drizzle schema to the database |
+| `npm run build` | Static export to `out/` (this is what Pages publishes) |
+| `npm run start` | Serve the built `out/` locally (`npx serve out`) |
 | `npm run typecheck` / `lint` | Static checks |
-| `bash scripts/e2e-reset-and-test.sh` | Reset DB, restart dev server, run the 43-check auth & economy E2E suite |
+| `node scripts/test-supabase-sql.mjs` | 48-check SQL suite (PGlite: schema, RLS, RPCs, signup) |
+| `node scripts/e2e-client-layer.mjs` | End-to-end test of the real browser data layer against those migrations |
+
+`scripts/e2e-client-layer.mjs` bundles `src/lib/client/api.ts` for a browser-like
+runtime, serves a Supabase-compatible HTTP surface (GoTrue + PostgREST) backed by
+the migrations in PGlite, and drives the whole product: registration, referral
+attribution, feed, comments, reactions, check-in, quests, saves, follows, chat,
+DMs, ideas, notifications, admin tooling and sign-out. It mirrors production's
+column-level grants so a read that RLS would reject fails here too.
 
 ---
 
-## Security model (added in the P0 hardening)
+## Security model
 
 ### Authentication
-- Accounts have salted **scrypt password hashes** (`scrypt:<salt>:<hash>`, constant-time verification via `node:crypto`).
-- Sessions are opaque bearer tokens in **httpOnly, SameSite=Lax cookies** (`vp_session`, 30-day expiry, `Secure` in production). Only the **SHA-256 hash** of the token is stored — a DB leak doesn't expose usable tokens.
-- `POST /api/auth/register | /login | /logout`, `GET /api/auth/me`.
-- Login uses a **generic error message** (no user enumeration) and is rate-limited per IP+username; registration is rate-limited per IP.
 
-### Authorization — the session is the only source of identity
-Every mutation reads the acting user from the session. Client-supplied `userId` fields are ignored (previously every action could be performed as any user):
+- Supabase Auth owns credentials and issues the session JWT; the browser stores
+  it under `storageKey: "vibepulse-auth"` and refreshes it automatically.
+- App authorization never trusts client-supplied identifiers: every SECURITY
+  DEFINER function derives the caller from `app_actor_id()` (`auth.uid()` →
+  `users.auth_user_id`), not from the payload.
+- Unknown usernames and wrong passwords produce the same message (no user
+  enumeration).
 
-- Posts, comments, reactions, shares, poll votes, chat → session author/sender
-- Rewards redemption → session user only, with atomic balance/stock deduction (no double-spend races)
-- Quest claims & streak check-ins → session user
-- Referral invites/conversions → always attributed to the session user; converting someone else's invite → 403
-- Profile edits → self or admin only
-- Notifications & redemption history → private to the session user
-- **Admin endpoints** (`/api/admin/rules`, `/api/admin/events`) → require the `admin` role
-- **Bootstrap seeding** → open on an empty database, admin-only afterwards
-- **SSE realtime** → streams bind to the session user, so `?userId=` can no longer be used to eavesdrop on another user's targeted events
-- Password hashes are stripped from every API response.
+### Authorization — the JWT is the only source of identity
+
+- Posts, comments, reactions, shares, poll votes, chat, DMs → always attributed to
+  the authenticated identity by the SQL function.
+- Rewards redemption → atomic balance/stock deduction inside one function call
+  (no double-spend races); stock and points can never go negative.
+- Quest claims, streaks and referrals → always the caller.
+- Admin actions (`stats`, rule editing, flash events, roadmap status) re-check
+  `role = 'admin'` server-side and raise `forbidden` otherwise.
+- Profile edits → own profile (or admin) only; the column grant limits which
+  fields can be written at all.
 
 ### Point-economy integrity
-- **Daily caps enforced** — each activity rule's `dailyCap` is now actually checked inside `awardPoints()` (previously stored but ignored → unlimited farming). Once the cap is hit, awards clamp to 0 and users get a "daily cap reached" message.
-- **Quests only progress on paid actions** — zero-point spam no longer advances quest counters.
-- **One poll vote per user** — enforced by a `poll_votes` table with a unique `(postId, userId)` index. Changing your vote is allowed but never re-awards points.
-- **One reaction per user per post** — unique DB index + graceful update path (no duplicate points, race-safe).
-- **Self-appreciation pays nothing** — reacting to your own post earns 0 points and sends no notification.
-- **Flash events multiply only rule-based activity points** — fixed-value bonuses (quests, streaks, welcome bonus) are never inflated by multipliers.
-- **Streaks reset after a missed day** — previously streaks could only grow.
-- **Chat farming closed** — chat messages now earn through the standard `comment_created` rule (shared daily cap) instead of an uncapped flat +15.
-- **Referral farming capped** — the referral rule has a 1,000 pts/day cap; real signups attribute referrals server-side during `/api/auth/register`.
-- **Rate limiting** — sliding-window in-memory limiter on login, register, posts, comments/reactions, chat and referrals (429 + `Retry-After`).
+
+- **Daily caps** — `app_grant_points` clamps awards at each rule's `daily_cap`.
+- **Quests progress only on paid actions** — zero-point spam cannot advance them.
+- **One poll vote per member** — `poll_votes` unique index; changing your vote
+  never re-awards points.
+- **One reaction per member per post** — unique index + update path.
+- **Self-appreciation pays nothing** — reacting to your own post earns 0.
+- **Flash events multiply only rule-based points**, never fixed bonuses.
+- **Streaks reset after a missed day.**
+- **Chat earns through the capped `comment_created` rule**, not an uncapped flat
+  rate.
+- **Referral conversion is server-side** — the invitee's code is redeemed inside
+  `app_signup` in the same transaction that creates the profile.
 
 ---
 
 ## Architecture notes
 
-- `src/lib/auth.ts` — hashing, sessions, cookies, `requireUser` / `requireAdmin`, `toPublicUser`
-- `src/lib/gamification.ts` — tiers, `awardPoints()` (daily caps, flash multipliers, quest progress, realtime publish)
-- `src/lib/realtime.ts` — in-memory pub/sub behind SSE (`/api/stream`); single-process by design — swap for Redis pub/sub when scaling horizontally (same assumption applies to the rate limiter)
-- `src/lib/seed.ts` — idempotent demo seed (runs via `/api/bootstrap` on an empty DB)
-- `scripts/dev-db.mjs` — PGlite Postgres wire server for local dev
-- `scripts/e2e-auth-test.sh` — 43-check E2E suite covering auth, spoofing, caps, polls, admin RBAC, referrals, rewards and rate limiting
+- `src/lib/client/api.ts` — the only backend path. Reads use PostgREST, writes go
+  through `callRpc()`; rows are camel-cased here so components see the same
+  shapes the old Route Handlers returned.
+- `src/lib/supabase/client.ts` — `createClient` singleton (no server session).
+- `src/hooks/useRealtime.ts` — Postgres-change and broadcast subscriptions.
+- `supabase/migrations/` — schema, RLS, the RPC surface and the seeds; the source
+  of truth for the deployed project.
+- `scripts/test-supabase-sql.mjs` — PGlite harness that runs those migrations.
+- `scripts/e2e-client-layer.mjs` — drives the real client against the same SQL.
 
-## Roadmap (post-P0)
+### Realtime signalling
 
-Near-term (from the upgrade review): pagination + DB indexes, `jsonb` for JSON columns, input validation schemas (zod), migrations instead of `db:push`, tests in CI (Vitest/Playwright), TanStack Query data layer, media uploads, search, mentions, Web Push notifications, moderation queue.
+Live rooms (`src/components/LiveBroadcast.tsx`) exchange SDP offers/answers and
+ICE candidates over the broadcast channel `live-room:<roomId>`; targeted messages
+carry `{ fromUserId, toUserId }` so a room's participants only act on their own
+negotiation. Postgres changes keep the feed, chat, notifications and leaderboard
+in sync.
+
+## Roadmap
+
+Pagination + DB indexes, Zod validation shared between client and functions,
+Playwright coverage in CI, TanStack Query, Web Push notifications, moderation
+queue, TURN server for NAT-restricted WebRTC.
+
+---
+
+## Deployment
+
+**GitHub Pages** at **https://nova.hyper.co.ke**, built by
+`.github/workflows/nextjs.yml` and published from the `out/` artifact.
+
+- DNS: `nova` → `webcast-com.github.io` (CNAME, proxying off until the
+  certificate is issued).
+- `public/CNAME` pins the custom domain; `next.config.ts` sets
+  `output: "export"`, `trailingSlash`, and `images.unoptimized`.
+- Every push to `main` rebuilds the site; there is no server runtime, no API
+  route, and no environment variable the build requires.
+- Supabase Auth Site URL / redirect allow-list already point at the custom
+  domain, so confirmation and recovery links land on the right host.
+
+See [DEPLOYMENT.md](./DEPLOYMENT.md) for the runbook.

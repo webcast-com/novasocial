@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { User, ReferralItem } from "@/types";
 import { Users, Gift, Copy, Check, Sparkles, Send, Zap, UserPlus, ArrowUpRight, CheckCircle2, Clock } from "lucide-react";
+import { callRpc, listReferrals } from "@/lib/client/api";
 import SocialPreviewCard from "@/components/SocialPreviewCard";
 import { formatDistanceToNow } from "date-fns";
 
@@ -28,13 +29,8 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
     if (!currentUser) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/referrals?userId=${currentUser.id}`);
-      const data = await res.json();
-      if (data.success) {
-        setReferrals(data.referrals);
-      }
-    } catch (e) {
-      console.error(e);
+      const data = await listReferrals();
+      if (data.success) setReferrals(data.referrals);
     } finally {
       setLoading(false);
     }
@@ -46,7 +42,7 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
 
   const referralLink = typeof window !== "undefined" && currentUser
     ? `${window.location.origin}/join?ref=${currentUser.referralCode}`
-    : `https://vibepulse.io/join?ref=${currentUser?.referralCode || "PULSE"}`;
+    : `https://nova.hyper.co.ke/join?ref=${currentUser?.referralCode || "PULSE"}`;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(referralLink);
@@ -65,22 +61,15 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
 
     setInviting(true);
     try {
-      const res = await fetch("/api/referrals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "invite",
-          referrerId: currentUser.id,
-          email: inviteEmail.trim(),
-          name: inviteName.trim(),
-        }),
+      const data = await callRpc("referral_invite", {
+        email: inviteEmail.trim(),
+        name: inviteName.trim(),
       });
-      const data = await res.json();
       if (data.success) {
         setInviteEmail("");
         setInviteName("");
         fetchReferrals();
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Invitation sent.");
       } else {
         onShowToast(data.error || "Invitation failed", undefined, true);
       }
@@ -99,16 +88,7 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
 
     setSimulating(true);
     try {
-      const res = await fetch("/api/referrals", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "simulate_signup",
-          referrerId: currentUser.id,
-          referralId: targetReferralId,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("referral_convert", { referralId: targetReferralId ?? null });
       if (data.success) {
         fetchReferrals();
         if (data.newUser) {
