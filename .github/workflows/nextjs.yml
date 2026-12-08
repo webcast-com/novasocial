@@ -1,13 +1,13 @@
 # Deploys the static GitHub Pages build.
 #
 # GitHub Pages only serves static files, and this site is a static export: the
-# browser talks to Supabase directly (PostgREST + `app_rpc` + Storage), so the
-# build has no server routes to exclude. `output: "export"` is already set in
-# `next.config.ts`; copying `next.pages.config.ts` only swaps `basePath` in for
-# the `github.io/novasocial` project page.
+# browser talks to Supabase directly (PostgREST + `app_rpc` + Storage), so there
+# are no server routes and nothing to keep running.
 #
-# `next.pages.config.ts` only differs from `next.config.ts` by the `basePath`
-# used for the `github.io/novasocial` project page.
+# Production is the custom domain root (https://nova.hyper.co.ke), so the build
+# must NOT carry a `basePath`: a prefix would make every `_next/static/…`
+# reference 404. `next.pages.config.ts` only applies one when the workflow sets
+# NEXT_PUBLIC_BASE_PATH explicitly (for a github.io/novasocial preview).
 name: Deploy Next.js site to Pages
 
 on:
@@ -62,6 +62,7 @@ jobs:
       - name: Setup Pages
         uses: actions/configure-pages@v5
       - name: Enable Next.js static export
+        # No basePath: the site is served from https://nova.hyper.co.ke/ .
         run: cp next.pages.config.ts next.config.ts
       - name: Restore cache
         uses: actions/cache@v4
