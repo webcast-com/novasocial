@@ -4,6 +4,9 @@ export const users = pgTable("users", {
   id: serial("id").primaryKey(),
   name: text("name").notNull(),
   username: text("username").notNull().unique(),
+  // Supabase Auth identity. Credentials live in auth.users; this column links
+  // the auth identity to the application profile (points, tier, role, referrals).
+  authUserId: text("auth_user_id").unique(),
   passwordHash: text("password_hash"),
   avatarUrl: text("avatar_url"),
   role: text("role").default("user").notNull(),

@@ -68,6 +68,56 @@ Open http://localhost:3000 — the first load seeds the demo database. You'll la
 
 > ⚠️ The demo password exists for local development only. Change it in any real deployment.
 
+### Supabase (Auth, Storage, Realtime)
+
+This project runs on Supabase end to end:
+
+| Concern | Where it lives |
+|---|---|
+| Postgres schema | `supabase/migrations/20261208000000_initial_schema.sql` (generated from `src/db/schema.ts`) |
+| Credentials + sessions | Supabase Auth; `users.auth_user_id` links an auth identity to the member profile |
+| Media uploads | public `uploads` Storage bucket, per-identity folders |
+| Authorization | Row Level Security on every table (`app_user_id()` / `is_app_admin()` helpers) |
+
+Set up:
+
+```bash
+# 1. Configure the app (publishable key is browser-safe; secret key is server-only)
+cp .env.example .env.local
+
+# 2. Apply the schema + RLS + Storage bucket
+supabase db push          # or paste the migration file into the SQL editor
+
+# 3. Create Supabase Auth identities for the seeded demo members
+npm run seed:auth
+
+# 4. Run the app
+npm run dev
+```
+
+Members sign in with a **username**; the app derives the Supabase Auth email as
+`<username>@members.vibepulse.app`. Accounts created before the migration are
+linked to a Supabase identity on their first successful sign-in.
+
+#### Auth modes
+
+* `AUTH_MODE=supabase` (default when the Supabase env vars are set) — Supabase
+  Auth issues and refreshes the session cookies; middleware keeps them fresh.
+* `AUTH_MODE=local` — the built-in scrypt + session-cookie implementation, for
+  offline development or CI where the machine cannot reach `*.supabase.co`.
+  The demo password still works because the local seed keeps password hashes.
+
+#### Security notes
+
+* Every public table has RLS enabled. `anon` can read community content only;
+  writes require an authenticated member and ownership checks.
+* Password hashes and `auth_user_id` are never granted to client roles, and
+  `users` exposes only public profile columns.
+* The points economy (`activity_logs`, `notifications`, quests, rewards,
+  referrals) is write-locked to trusted server code, so members cannot mint
+  points from the browser.
+* Storage writes are restricted to `<auth uid>/…` folders.
+
 ### Environment
 
 Copy `.env.example` to `.env.local` and adjust:

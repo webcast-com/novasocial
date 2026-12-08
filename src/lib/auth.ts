@@ -1,135 +1,76 @@
 import { NextRequest, NextResponse } from "next/server";
-import { randomBytes, scrypt, timingSafeEqual, createHash, randomUUID } from "node:crypto";
-import { promisify } from "node:util";
 import { db } from "@/db";
-import { sessions, users } from "@/db/schema";
-import { eq, lt } from "drizzle-orm";
+import { users } from "@/db/schema";
+import { eq } from "drizzle-orm";
 import { getTierForPoints } from "@/lib/gamification";
-
-const scryptAsync = promisify(scrypt);
-
-// ---------------------------------------------------------------------------
-// Password hashing (scrypt, per-user random salt, constant-time comparison)
-// ---------------------------------------------------------------------------
-
-const SCRYPT_KEYLEN = 64;
-
-export async function hashPassword(password: string): Promise<string> {
-  const salt = randomBytes(16).toString("hex");
-  const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)) as Buffer;
-  return `scrypt:${salt}:${derived.toString("hex")}`;
-}
-
-export async function verifyPassword(password: string, storedHash: string | null): Promise<boolean> {
-  if (!storedHash) return false;
-  const parts = storedHash.split(":");
-  if (parts.length !== 3 || parts[0] !== "scrypt") return false;
-  const [, salt, hex] = parts;
-  try {
-    const derived = (await scryptAsync(password, salt, SCRYPT_KEYLEN)) as Buffer;
-    const expected = Buffer.from(hex, "hex");
-    if (derived.length !== expected.length) return false;
-    return timingSafeEqual(derived, expected);
-  } catch {
-    return false;
-  }
-}
+import { isSupabaseConfigured } from "@/lib/supabase/config";
+import { createRouteClient } from "@/lib/supabase/server";
+import { getLocalSessionUser } from "@/lib/auth-local";
+import type { SupabaseClient } from "@supabase/supabase-js";
 
 // ---------------------------------------------------------------------------
-// Sessions (opaque bearer token; only the SHA-256 hash is persisted)
-// ---------------------------------------------------------------------------
-
-export const SESSION_COOKIE = "vp_session";
-export const SESSION_TTL_MS = 1000 * 60 * 60 * 24 * 30; // 30 days
-
-function hashToken(token: string): string {
-  return createHash("sha256").update(token).digest("hex");
-}
-
-export function newReferralCode(username: string): string {
-  const clean = username.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10) || "PULSE";
-  const suffix = randomUUID().replace(/-/g, "").slice(0, 6).toUpperCase();
-  return `${clean}_REF_${suffix}`;
-}
-
-export async function createSession(userId: number): Promise<{ token: string; expiresAt: Date }> {
-  const token = randomBytes(32).toString("base64url");
-  const expiresAt = new Date(Date.now() + SESSION_TTL_MS);
-  await db.insert(sessions).values({ userId, tokenHash: hashToken(token), expiresAt });
-  return { token, expiresAt };
-}
-
-export async function destroySession(token: string): Promise<void> {
-  await db.delete(sessions).where(eq(sessions.tokenHash, hashToken(token)));
-}
-
-export function getSessionToken(request: NextRequest): string | null {
-  return request.cookies.get(SESSION_COOKIE)?.value ?? null;
-}
-
-export function setSessionCookie(response: NextResponse, token: string, expiresAt: Date): void {
-  response.cookies.set({
-    name: SESSION_COOKIE,
-    value: token,
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: expiresAt,
-  });
-}
-
-export function clearSessionCookie(response: NextResponse): void {
-  response.cookies.set({
-    name: SESSION_COOKIE,
-    value: "",
-    httpOnly: true,
-    sameSite: "lax",
-    secure: process.env.NODE_ENV === "production",
-    path: "/",
-    expires: new Date(0),
-  });
-}
-
-// ---------------------------------------------------------------------------
-// Session lookup
+// Identity
+//
+// Supabase Auth owns credentials, sessions and token rotation. The `users` table
+// stays the application profile (points, tier, role, referral code) and links to
+// an auth identity through `users.auth_user_id`.
+//
+// Legacy email/password rows (created before the Supabase migration) have no
+// linked identity yet; they are claimed on the first successful Supabase login.
 // ---------------------------------------------------------------------------
 
 export type SessionUser = typeof users.$inferSelect;
 
 /**
- * Resolve the authenticated user from the request's session cookie.
- * Returns null when there is no valid (unexpired) session.
+ * Which credential store this deployment uses.
+ *
+ *  - "supabase": Supabase Auth issues and rotates the session (production).
+ *  - "local":    the built-in scrypt + opaque session cookie implementation.
+ *
+ * Local is only selected explicitly, or automatically when the project is not
+ * configured, so an offline environment can still run the app.
+ */
+export const AUTH_MODE: "supabase" | "local" =
+  process.env.AUTH_MODE === "local" || !isSupabaseConfigured ? "local" : "supabase";
+
+export const usesSupabaseAuth = AUTH_MODE === "supabase";
+
+export type AuthSession = {
+  supabase: SupabaseClient;
+  authUserId: string;
+  /** Supabase auth email, if the identity has one. */
+  email: string | null;
+};
+
+/**
+ * Reads the Supabase session for a Route Handler request without refreshing
+ * cookies (middleware already did that).
+ */
+export async function getAuthSession(request: NextRequest): Promise<AuthSession | null> {
+  if (!usesSupabaseAuth) return null;
+  const { supabase } = createRouteClient(request);
+  const { data, error } = await supabase.auth.getUser();
+  if (error || !data.user) return null;
+  return { supabase, authUserId: data.user.id, email: data.user.email ?? null };
+}
+
+/**
+ * Resolve the authenticated application profile for the request.
+ * Returns null when there is no signed-in Supabase user or no linked profile.
  */
 export async function getSessionUser(request: NextRequest): Promise<SessionUser | null> {
-  const token = getSessionToken(request);
-  if (!token) return null;
+  if (!usesSupabaseAuth) return getLocalSessionUser(request);
 
-  const tokenHash = hashToken(token);
-  const rows = await db.select().from(sessions).where(eq(sessions.tokenHash, tokenHash)).limit(1);
-  if (rows.length === 0) return null;
+  const auth = await getAuthSession(request);
+  if (!auth) return null;
 
-  const session = rows[0];
-  if (session.expiresAt.getTime() <= Date.now()) {
-    // Clean up the expired session eagerly.
-    await db.delete(sessions).where(eq(sessions.id, session.id));
-    return null;
-  }
+  const rows = await db
+    .select()
+    .from(users)
+    .where(eq(users.authUserId, auth.authUserId))
+    .limit(1);
 
-  const userRows = await db.select().from(users).where(eq(users.id, session.userId)).limit(1);
-  if (userRows.length === 0) {
-    await db.delete(sessions).where(eq(sessions.id, session.id));
-    return null;
-  }
-
-  // Occasionally sweep expired sessions so the table does not grow unbounded.
-  if (Math.random() < 0.02) {
-    db.delete(sessions)
-      .where(lt(sessions.expiresAt, new Date()))
-      .catch(() => {});
-  }
-
-  return userRows[0];
+  return rows[0] ?? null;
 }
 
 export function unauthorized(message = "You must be signed in to perform this action.") {
@@ -161,12 +102,45 @@ export async function requireAdmin(request: NextRequest): Promise<SessionUser | 
 }
 
 // ---------------------------------------------------------------------------
-// Serialization — never leak the password hash to clients.
+// Profile helpers
+// ---------------------------------------------------------------------------
+
+export function newReferralCode(username: string): string {
+  const clean = username.replace(/[^a-zA-Z0-9]/g, "").toUpperCase().slice(0, 10) || "PULSE";
+  const suffix = Math.random().toString(36).slice(2, 8).toUpperCase().padEnd(6, "0");
+  return `${clean}_REF_${suffix}`;
+}
+
+/**
+ * Ports a pre-Supabase member row onto a Supabase identity. The password hash is
+ * dropped: Supabase Auth is now the only credential store.
+ */
+export async function linkLegacyProfile(authUserId: string, username: string) {
+  const rows = await db.select().from(users).where(eq(users.username, username)).limit(1);
+  const legacy = rows[0];
+  if (!legacy) return null;
+  if (legacy.authUserId && legacy.authUserId !== authUserId) return null;
+
+  const [updated] = await db
+    .update(users)
+    .set({ authUserId, passwordHash: null })
+    .where(eq(users.id, legacy.id))
+    .returning();
+
+  return updated ?? null;
+}
+
+// ---------------------------------------------------------------------------
+// Serialization — never leak credentials or auth links to clients.
 // ---------------------------------------------------------------------------
 
 export function toPublicUser<T extends Record<string, any>>(user: T) {
   if (!user) return user;
-  const { passwordHash: _passwordHash, ...rest } = user as any;
+  const {
+    passwordHash: _passwordHash,
+    authUserId: _authUserId,
+    ...rest
+  } = user as any;
   let badges: string[] = [];
   if (typeof rest.equippedBadges === "string") {
     try {
