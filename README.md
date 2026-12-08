@@ -189,3 +189,21 @@ Every mutation reads the acting user from the session. Client-supplied `userId` 
 ## Roadmap (post-P0)
 
 Near-term (from the upgrade review): pagination + DB indexes, `jsonb` for JSON columns, input validation schemas (zod), migrations instead of `db:push`, tests in CI (Vitest/Playwright), TanStack Query data layer, media uploads, search, mentions, Web Push notifications, moderation queue.
+
+---
+
+## Deployment & custom domain
+
+Production is a Next.js **Node server** (Vercel) — route handlers, sessions, SSE and
+uploads cannot run on GitHub Pages. To serve the app at
+**https://nova.hyper.co.ke**, point a CNAME at the Node host (not Pages) and set the
+environment variables; the full walkthrough lives in [DEPLOYMENT.md](./DEPLOYMENT.md).
+
+- DNS: `nova` → `cname.vercel-dns.com` (or the target Vercel/Railway shows), DNS-only
+  until the certificate is issued.
+- Vercel env: `DATABASE_URL` (Supabase pooler), `NEXT_PUBLIC_SUPABASE_URL`,
+  `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SECRET_KEY`,
+  `NEXT_PUBLIC_SITE_URL=https://nova.hyper.co.ke`.
+- Supabase Auth Site URL / redirects already point at the custom domain.
+- The GitHub Pages workflow builds the static export with `next.pages.config.ts`
+  (Pages-only); `next.config.ts` stays the server config for Vercel.

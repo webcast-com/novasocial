@@ -1,7 +1,17 @@
-# Sample workflow for building and deploying a Next.js site to GitHub Pages
+# Deploys the static GitHub Pages build.
 #
-# To get started with Next.js see: https://nextjs.org/docs/getting-started
+# GitHub Pages can only serve static files; this Next.js app is a full-stack
+# server app (route handlers, sessions, PostgreSQL), so the Pages site is a
+# static export. It must therefore be built with `output: "export"`. The Pages
+# action `configure-pages` used to inject that flag automatically, but newer
+# versions of it (v6) no longer touch Next.js configs — without this file the
+# build fails with:
 #
+#   Error: export const dynamic = "force-static"/export const revalidate not
+#   configured on route "/api/activity" with "output: export"
+#
+# This config is only used by the GitHub Pages workflow. Vercel keeps using
+# `next.config.ts` (no export, full Node server).
 name: Deploy Next.js site to Pages
 
 on:
@@ -55,12 +65,8 @@ jobs:
           cache: ${{ steps.detect-package-manager.outputs.manager }}
       - name: Setup Pages
         uses: actions/configure-pages@v5
-        with:
-          # Automatically inject basePath in your Next.js configuration file and disable
-          # server side image optimization (https://nextjs.org/docs/api-reference/next/image#unoptimized).
-          #
-          # You may remove this line if you want to manage the configuration yourself.
-          static_site_generator: next
+      - name: Enable Next.js static export
+        run: cp next.pages.config.ts next.config.ts
       - name: Restore cache
         uses: actions/cache@v4
         with:

@@ -205,7 +205,7 @@ function ProfileContent() {
   const referralLink =
     typeof window !== "undefined" && user
       ? `${window.location.origin}/join?ref=${user.referralCode}`
-      : `https://vibepulse.io/join?ref=${user?.referralCode || "PULSE"}`;
+      : `https://nova.hyper.co.ke/join?ref=${user?.referralCode || "PULSE"}`;
 
   if (loading) {
     return (

@@ -36,12 +36,12 @@ export const metadata: Metadata = {
     "postgresql",
     "vibe pulse",
   ],
-  authors: [{ name: "VibePulse Team", url: "https://vibepulse.io" }],
+  authors: [{ name: "VibePulse Team", url: "https://nova.hyper.co.ke" }],
   creator: "VibePulse",
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://vibepulse.io",
+    url: "https://nova.hyper.co.ke",
     siteName: "VibePulse",
     title: "VibePulse — Activity & Gamified Loyalty Tracker",
     description:
@@ -65,7 +65,9 @@ export const metadata: Metadata = {
     ],
     creator: "@vibepulse",
   },
-  metadataBase: new URL("https://vibepulse.io"),
+  metadataBase: new URL(
+    process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke"
+  ),
   alternates: {
     canonical: "/",
   },

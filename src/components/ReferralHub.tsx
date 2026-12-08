@@ -46,7 +46,7 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
 
   const referralLink = typeof window !== "undefined" && currentUser
     ? `${window.location.origin}/join?ref=${currentUser.referralCode}`
-    : `https://vibepulse.io/join?ref=${currentUser?.referralCode || "PULSE"}`;
+    : `https://nova.hyper.co.ke/join?ref=${currentUser?.referralCode || "PULSE"}`;
 
   const handleCopyLink = () => {
     navigator.clipboard?.writeText(referralLink);

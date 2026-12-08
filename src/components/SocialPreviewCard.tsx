@@ -25,7 +25,7 @@ export default function SocialPreviewCard({
   const [platform, setPlatform] = useState<"facebook" | "x" | "whatsapp" | "telegram">("whatsapp");
 
   const avatar = referrerAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${referrerUsername}`;
-  const shareUrl = typeof window !== "undefined" ? `${window.location.host}/join?ref=${referralCode}` : `vibepulse.io/join?ref=${referralCode}`;
+  const shareUrl = typeof window !== "undefined" ? `${window.location.origin}/join?ref=${referralCode}` : `https://nova.hyper.co.ke/join?ref=${referralCode}`;
 
   return (
     <div className="bg-slate-950/80 border border-slate-800 rounded-3xl p-5 shadow-xl space-y-4">
@@ -120,7 +120,7 @@ export default function SocialPreviewCard({
         <div className="px-4 py-3 bg-black/20 flex items-center justify-between text-xs">
           <div className="min-w-0">
             <div className="font-extrabold text-white truncate">VibePulse — Activity & Gamified Loyalty Engine</div>
-            <div className="text-[11px] text-slate-400 truncate">vibepulse.io • Interactive Community Rewards</div>
+            <div className="text-[11px] text-slate-400 truncate">nova.hyper.co.ke • Interactive Community Rewards</div>
           </div>
           <span className="px-3 py-1 rounded-xl bg-indigo-600 hover:bg-indigo-500 text-white font-extrabold text-xs flex-shrink-0 shadow">
             Accept Invite

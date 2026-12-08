@@ -31,7 +31,7 @@ export async function GET(request: NextRequest) {
         totalPoints: referrer.totalPoints || 0,
         tierLevel: tierInfo.levelName,
         tierIcon: tierInfo.icon,
-        shareUrl: `https://vibepulse.io/join?ref=${refCode}`,
+        shareUrl: `${process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke"}/join?ref=${refCode}`,
       },
     });
   } catch (error: any) {
