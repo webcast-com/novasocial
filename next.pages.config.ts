@@ -1,9 +1,9 @@
 // Next.js configuration used ONLY by the GitHub Pages workflow.
 //
 // GitHub Pages serves static files, so `.github/workflows/nextjs.yml` copies
-// this file over `next.config.ts` before running `next build`. The regular
-// `next.config.ts` stays untouched for the Vercel deployment (the app needs a
-// Node server there — route handlers, sessions, PostgreSQL).
+// this file over `next.config.ts` before running `next build`. Both files export
+// a static site; this one only adds the `basePath` the `github.io` project page
+// needs (the custom domain is served from the root).
 //
 // `basePath` is detected from `GITHUB_REPOSITORY` so the same file works for
 // both URLs GitHub Pages serves:

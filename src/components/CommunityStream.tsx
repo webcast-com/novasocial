@@ -26,6 +26,7 @@ import {
   Loader2
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
+import { callRpc, loadPosts, uploadMedia } from "@/lib/client/api";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Props {
@@ -96,15 +97,12 @@ export default function CommunityStream({
     }
     setLoadingScope(true);
     try {
-      const res = await fetch(`/api/posts?feed=${scope}`);
-      const data = await res.json();
+      const data = await loadPosts({ feed: scope as "following" | "saved" });
       if (data.success) {
         setScopedPosts(data.posts || []);
       } else {
         onShowToast(data.error || "Could not load this feed.", undefined, true);
       }
-    } catch {
-      onShowToast("Could not load this feed.", undefined, true);
     } finally {
       setLoadingScope(false);
     }
@@ -147,6 +145,7 @@ export default function CommunityStream({
     }
 
     let mediaUrlToSend = null;
+    let mediaTypeToSend: string | null = mediaTypeOption === "none" ? null : mediaTypeOption;
     let codeSnippetToSend = null;
     let pollQuestionToSend = null;
     let pollOptionsToSend: string[] | null = null;
@@ -158,18 +157,13 @@ export default function CommunityStream({
       }
       setUploadingMedia(true);
       try {
-        const uploadData = new FormData();
-        uploadData.set("file", mediaFile);
-        const uploadRes = await fetch("/api/uploads", { method: "POST", body: uploadData });
-        const upload = await uploadRes.json();
+        const upload = await uploadMedia(mediaFile);
         if (!upload.success) {
           onShowToast(upload.error || "Media upload failed.", undefined, true);
           return;
         }
         mediaUrlToSend = upload.url;
-      } catch {
-        onShowToast("Media upload failed. Please try again.", undefined, true);
-        return;
+        if (upload.mediaType) mediaTypeToSend = upload.mediaType;
       } finally {
         setUploadingMedia(false);
       }
@@ -182,23 +176,17 @@ export default function CommunityStream({
 
     setPosting(true);
     try {
-      const res = await fetch("/api/posts", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          title: newTitle.trim(),
-          content: newContent.trim(),
-          category: newCategory,
-          mediaUrl: mediaUrlToSend,
-          mediaType: mediaTypeOption === "none" ? null : mediaTypeOption,
-          codeSnippet: codeSnippetToSend,
-          codeLanguage: codeLangInput,
-          pollQuestion: pollQuestionToSend,
-          pollOptions: pollOptionsToSend,
-        }),
+      const data = await callRpc("create_post", {
+        title: newTitle.trim(),
+        content: newContent.trim(),
+        category: newCategory,
+        mediaUrl: mediaUrlToSend,
+        mediaType: mediaTypeToSend,
+        codeSnippet: codeSnippetToSend,
+        codeLanguage: codeLangInput,
+        pollQuestion: pollQuestionToSend,
+        pollOptions: pollOptionsToSend,
       });
-      const data = await res.json();
       if (data.success) {
         setShowCreateModal(false);
         setNewTitle("");
@@ -226,17 +214,7 @@ export default function CommunityStream({
       return;
     }
     try {
-      const res = await fetch("/api/interactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "vote_poll",
-          postId,
-          userId: currentUser.id,
-          option,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("vote_poll", { postId, option });
       if (data.success) {
         await refreshVisibleFeed();
         if (data.reward && data.reward.pointsAwarded > 0) {
@@ -258,17 +236,7 @@ export default function CommunityStream({
       return;
     }
     try {
-      const res = await fetch("/api/interactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "react",
-          postId,
-          userId: currentUser.id,
-          reactionType,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("react", { postId, reactionType });
       if (data.success) {
         await refreshVisibleFeed();
         if (data.reward && data.reward.pointsAwarded > 0) {
@@ -276,6 +244,8 @@ export default function CommunityStream({
         } else if (data.message) {
           onShowToast(data.message);
         }
+      } else {
+        onShowToast(data.error || "Reaction failed.", undefined, true);
       }
     } catch (err) {
       onShowToast(String(err), undefined, true);
@@ -321,16 +291,7 @@ export default function CommunityStream({
       return;
     }
     try {
-      const res = await fetch("/api/interactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "share",
-          postId: post.id,
-          platform,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("share", { postId: post.id, platform });
       if (data.success) {
         setShareDropdownPostId(null);
         openShareDestination(post, platform);
@@ -355,12 +316,7 @@ export default function CommunityStream({
 
     setSavingPostIds((ids) => [...ids, post.id]);
     try {
-      const res = await fetch("/api/social", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle_save", postId: post.id }),
-      });
-      const data = await res.json();
+      const data = await callRpc("toggle_save", { postId: post.id });
       if (!data.success) {
         onShowToast(data.error || "Could not update your saved posts.", undefined, true);
         return;
@@ -396,17 +352,7 @@ export default function CommunityStream({
 
     setCommentingPostId(postId);
     try {
-      const res = await fetch("/api/interactions", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          action: "comment",
-          postId,
-          userId: currentUser.id,
-          content: text,
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("comment", { postId, content: text });
       if (data.success) {
         setCommentInput((prev) => ({ ...prev, [postId]: "" }));
         await refreshVisibleFeed();

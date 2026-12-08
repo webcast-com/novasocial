@@ -15,6 +15,7 @@ import {
   TrendingUp,
   PieChart
 } from "lucide-react";
+import { platformStats } from "@/lib/client/api";
 
 export default function AnalyticsOverview() {
   const [stats, setStats] = useState<any>(null);
@@ -23,11 +24,9 @@ export default function AnalyticsOverview() {
   const fetchStats = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/stats");
-      const data = await res.json();
-      if (data.success) {
-        setStats(data.stats);
-      }
+      const data = await platformStats();
+      if (data.success) setStats(data.stats);
+      else console.error(data.error);
     } catch (err) {
       console.error(err);
     } finally {

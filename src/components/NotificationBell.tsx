@@ -4,6 +4,7 @@ import React, { useState, useEffect, useRef } from "react";
 import { Bell, Check, CheckCheck, X } from "lucide-react";
 import { NotificationItem } from "@/types";
 import { formatDistanceToNow } from "date-fns";
+import { callRpc, listNotifications } from "@/lib/client/api";
 
 interface Props {
   userId: number | null;
@@ -24,8 +25,7 @@ export default function NotificationBell({ userId, realtimeSignal }: Props) {
     if (!userId) return;
     setLoading(true);
     try {
-      const res = await fetch(`/api/notifications?userId=${userId}`);
-      const data = await res.json();
+      const data = await listNotifications();
       if (data.success) {
         setItems(data.notifications);
         setUnread(data.unreadCount);
@@ -65,22 +65,14 @@ export default function NotificationBell({ userId, realtimeSignal }: Props) {
 
   const markAllRead = async () => {
     if (!userId) return;
-    await fetch("/api/notifications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "mark_all_read", userId }),
-    });
+    await callRpc("notify_read_all");
     setUnread(0);
     setItems((prev) => prev.map((n) => ({ ...n, isRead: true })));
   };
 
   const markOneRead = async (id: number) => {
     if (!userId) return;
-    await fetch("/api/notifications", {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ action: "mark_read", userId, notificationId: id }),
-    });
+    await callRpc("notify_read", { notificationId: id });
     setItems((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
     setUnread((prev) => Math.max(0, prev - 1));
   };

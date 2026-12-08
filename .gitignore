@@ -22,6 +22,9 @@ build/
 # local device uploads (use object storage in production)
 public/uploads/
 
+# e2e harness scratch bundle
+.e2e/
+
 # misc
 .DS_Store
 *.log

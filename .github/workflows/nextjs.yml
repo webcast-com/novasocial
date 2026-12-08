@@ -1,17 +1,13 @@
 # Deploys the static GitHub Pages build.
 #
-# GitHub Pages can only serve static files; this Next.js app is a full-stack
-# server app (route handlers, sessions, PostgreSQL), so the Pages site is a
-# static export. It must therefore be built with `output: "export"`. The Pages
-# action `configure-pages` used to inject that flag automatically, but newer
-# versions of it (v6) no longer touch Next.js configs — without this file the
-# build fails with:
+# GitHub Pages only serves static files, and this site is a static export: the
+# browser talks to Supabase directly (PostgREST + `app_rpc` + Storage), so the
+# build has no server routes to exclude. `output: "export"` is already set in
+# `next.config.ts`; copying `next.pages.config.ts` only swaps `basePath` in for
+# the `github.io/novasocial` project page.
 #
-#   Error: export const dynamic = "force-static"/export const revalidate not
-#   configured on route "/api/activity" with "output: export"
-#
-# This config is only used by the GitHub Pages workflow. Vercel keeps using
-# `next.config.ts` (no export, full Node server).
+# `next.pages.config.ts` only differs from `next.config.ts` by the `basePath`
+# used for the `github.io/novasocial` project page.
 name: Deploy Next.js site to Pages
 
 on:

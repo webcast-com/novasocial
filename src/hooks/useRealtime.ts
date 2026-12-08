@@ -1,6 +1,7 @@
 "use client";
 
 import { useEffect, useRef } from "react";
+import { getSupabaseBrowserClient } from "@/lib/supabase/client";
 
 export interface RealtimeMessage {
   type:
@@ -21,9 +22,17 @@ export interface RealtimeMessage {
   ts?: number;
 }
 
-// Subscribes to the SSE /api/stream endpoint and invokes onMessage for each event.
-// Automatically reconnects when the active user changes or the connection drops.
-export function useRealtime(userId: number | null | undefined, onMessage: (msg: RealtimeMessage) => void) {
+/**
+ * Subscribes to the Supabase Realtime publication for this deployment.
+ *
+ * Postgres changes are translated into the same message vocabulary the app used
+ * with the old server-sent-events stream, using column-level decisions (for
+ * example a notification row becomes a `notification` event only for its owner).
+ */
+export function useRealtime(
+  userId: number | null | undefined,
+  onMessage: (msg: RealtimeMessage) => void
+) {
   const handlerRef = useRef(onMessage);
   handlerRef.current = onMessage;
 
@@ -31,38 +40,92 @@ export function useRealtime(userId: number | null | undefined, onMessage: (msg: 
     if (typeof window === "undefined") return;
     if (userId == null) return;
 
-    let es: EventSource | null = null;
-    let closedByEffect = false;
-    let reconnectTimer: ReturnType<typeof setTimeout> | null = null;
+    const client = getSupabaseBrowserClient();
+    if (!client) return;
 
-    const connect = () => {
-      es = new EventSource(`/api/stream?userId=${userId}`);
+    const send = (msg: RealtimeMessage) => handlerRef.current({ ...msg, ts: msg.ts ?? Date.now() });
 
-      es.onmessage = (e) => {
-        if (!e.data) return;
-        try {
-          const parsed = JSON.parse(e.data) as RealtimeMessage;
-          handlerRef.current(parsed);
-        } catch {
-          /* ignore malformed frames / heartbeats */
+    const channel = client
+      .channel(`novasocial:${userId}`)
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "posts" },
+        (payload: any) => send({ type: "new_post", payload: { post: payload.new } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "notifications" },
+        (payload: any) => {
+          if (payload.new?.userId !== userId) return;
+          send({
+            type: "notification",
+            payload: {
+              ...payload.new,
+              iconEmoji: payload.new?.iconEmoji ?? "🔔",
+            },
+          });
         }
-      };
-
-      es.onerror = () => {
-        // Browser will retry EventSource automatically, but if it fully closed,
-        // schedule a manual reconnect.
-        if (es && es.readyState === EventSource.CLOSED && !closedByEffect) {
-          reconnectTimer = setTimeout(connect, 3000);
+      )
+      .on(
+        "postgres_changes",
+        { event: "UPDATE", schema: "public", table: "notifications" },
+        (payload: any) => {
+          if (payload.new?.userId !== userId) return;
+          send({ type: "notification", payload: payload.new });
         }
-      };
-    };
-
-    connect();
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "activity_logs" },
+        (payload: any) => {
+          const row: any = payload.new ?? payload.old ?? {};
+          if (row.userId === userId) {
+            send({ type: "points_update", payload: { userId: row.userId, log: row } });
+          }
+          send({ type: "leaderboard_update", payload: { userId: row.userId } });
+        }
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "flash_events" },
+        (payload: any) => send({ type: "flash_event", payload: { event: payload.new ?? payload.old } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "ideas" },
+        (payload: any) => send({ type: "idea_update", payload: { idea: payload.new ?? payload.old } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "reactions" },
+        (payload: any) => send({ type: "poll_update", payload: { scope: "reaction", row: payload.new } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "chat_messages" },
+        (payload: any) => send({ type: "chat_message", payload: { message: payload.new } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "INSERT", schema: "public", table: "direct_messages" },
+        (payload: any) => send({ type: "direct_message", payload: { message: payload.new } })
+      )
+      .on(
+        "postgres_changes",
+        { event: "*", schema: "public", table: "live_rooms" },
+        (payload: any) => send({ type: "live_room", payload: { room: payload.new ?? payload.old } })
+      )
+      .subscribe((status: string) => {
+        if (status === "SUBSCRIBED") {
+          send({ type: "presence", payload: { status: "connected", userId } });
+        }
+        if (status === "CHANNEL_ERROR" || status === "TIMED_OUT") {
+          send({ type: "presence", payload: { status: "reconnecting", userId } });
+        }
+      });
 
     return () => {
-      closedByEffect = true;
-      if (reconnectTimer) clearTimeout(reconnectTimer);
-      if (es) es.close();
+      void client.removeChannel(channel);
     };
   }, [userId]);
 }

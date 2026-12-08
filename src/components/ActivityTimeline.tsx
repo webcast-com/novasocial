@@ -18,6 +18,7 @@ import {
   CheckCircle2
 } from "lucide-react";
 import { formatDistanceToNow, format } from "date-fns";
+import { callRpc, listActivity } from "@/lib/client/api";
 
 interface Props {
   currentUser: User | null;
@@ -37,16 +38,12 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
   const fetchLogs = async () => {
     setLoading(true);
     try {
-      const queryParams = new URLSearchParams();
-      if (selectedUserFilter !== "all") queryParams.append("userId", selectedUserFilter);
-      if (selectedTypeFilter !== "all") queryParams.append("type", selectedTypeFilter);
-      queryParams.append("limit", "75");
-
-      const res = await fetch(`/api/activity?${queryParams.toString()}`);
-      const data = await res.json();
-      if (data.success) {
-        setLogs(data.logs);
-      }
+      const data = await listActivity({
+        userId: selectedUserFilter,
+        type: selectedTypeFilter,
+        limit: 75,
+      });
+      if (data.success) setLogs(data.logs);
     } catch (err) {
       console.error(err);
     } finally {
@@ -65,15 +62,7 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
     }
     setClaimingCheckin(true);
     try {
-      const res = await fetch("/api/activity", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          userId: currentUser.id,
-          action: "checkin",
-        }),
-      });
-      const data = await res.json();
+      const data = await callRpc("checkin");
       if (data.success) {
         fetchLogs();
         if (data.reward) {

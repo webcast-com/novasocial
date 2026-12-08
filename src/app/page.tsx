@@ -23,7 +23,24 @@ import AuthGate from "@/components/AuthGate";
 import { PostSkeleton } from "@/components/ui/Skeleton";
 import { fadeInUp, stagger } from "@/components/ui/motion";
 import { useRealtime, RealtimeMessage } from "@/hooks/useRealtime";
+import {
+  activeFlashEvent,
+  callRpc,
+  getCurrentUser,
+  listUsers,
+  loadPost,
+  loadPosts,
+  signOut,
+} from "@/lib/client/api";
 import { Sparkles, Zap, Users, Gift, ArrowUpRight, Activity, Trophy, Target } from "lucide-react";
+
+function safeJson<T>(value: unknown, fallback: T): T {
+  try {
+    return typeof value === "string" ? (JSON.parse(value) as T) : ((value as T) ?? fallback);
+  } catch {
+    return fallback;
+  }
+}
 
 export default function Home() {
   const [loading, setLoading] = useState(true);
@@ -61,67 +78,38 @@ export default function Home() {
   };
 
   const fetchUsers = async (keepCurrentId?: number) => {
-    try {
-      const res = await fetch("/api/users");
-      const data = await res.json();
-      if (data.success) {
-        const uList = data.users;
-        setAllUsers(uList);
-        if (keepCurrentId) {
-          const updatedCurr = uList.find((u: User) => u.id === keepCurrentId);
-          if (updatedCurr) setCurrentUser((prev) => (prev ? updatedCurr : prev));
-        }
+    const data = await listUsers();
+    if (data.success) {
+      const uList = data.users;
+      setAllUsers(uList);
+      if (keepCurrentId) {
+        const updatedCurr = uList.find((u: User) => u.id === keepCurrentId);
+        if (updatedCurr) setCurrentUser((prev) => (prev ? updatedCurr : prev));
       }
-    } catch (err) {
-      console.error("Failed to fetch users:", err);
     }
   };
 
-  // Refresh the signed-in user from the authoritative session endpoint.
+  // Refresh the signed-in user from the authoritative session.
   const fetchMe = async (): Promise<User | null> => {
-    try {
-      const res = await fetch("/api/auth/me");
-      const data = await res.json();
-      if (data.success && data.user) {
-        setCurrentUser(data.user);
-        return data.user;
-      }
-      setCurrentUser(null);
-      return null;
-    } catch (err) {
-      console.error("Failed to fetch session user:", err);
-      return null;
-    }
+    const user = await getCurrentUser();
+    setCurrentUser(user);
+    return user;
   };
 
   const fetchPosts = async () => {
-    try {
-      const res = await fetch("/api/posts");
-      const data = await res.json();
-      if (data.success) setPosts(data.posts);
-    } catch (err) {
-      console.error("Failed to fetch posts:", err);
-    }
+    const data = await loadPosts();
+    if (data.success) setPosts(data.posts);
   };
 
   const fetchActiveEvent = async () => {
-    try {
-      const res = await fetch("/api/admin/events");
-      const data = await res.json();
-      if (data.success) {
-        const live = (data.events || []).find((e: any) => e.isActive);
-        setActiveEvent(live || null);
-      }
-    } catch (err) {
-      console.error("Failed to fetch flash events:", err);
-    }
+    setActiveEvent(await activeFlashEvent());
   };
 
   const bootstrapAndInit = async () => {
     setLoading(true);
     try {
-      // Seeds an EMPTY database on first run (returns 403 afterwards unless admin — harmless).
-      await fetch("/api/bootstrap", { method: "POST" }).catch(() => null);
+      // Seeds an EMPTY database on first run (a no-op for every later visit).
+      await callRpc("bootstrap");
       const me = await fetchMe();
 
       await Promise.all([fetchUsers(me?.id), fetchPosts(), fetchActiveEvent()]);
@@ -146,11 +134,7 @@ export default function Home() {
   };
 
   const handleLogout = async () => {
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch (err) {
-      console.error("Logout error:", err);
-    }
+    await signOut();
     setCurrentUser(null);
     setActiveTab("stream");
     addToast("You have been signed out. See you soon! 👋");
@@ -192,9 +176,28 @@ export default function Home() {
         break;
       case "new_post":
         if (msg.payload?.post) {
+          const incoming = msg.payload.post;
+          if (cu && incoming.userId === cu.id) {
+            // Our own post already came back from the RPC with a reward toast.
+            fetchPosts();
+            break;
+          }
           setPosts((prev) => {
-            if (prev.some((p) => p.id === msg.payload.post.id)) return prev;
-            return [msg.payload.post, ...prev];
+            if (prev.some((p) => p.id === incoming.id)) return prev;
+            const optimistic = {
+              ...incoming,
+              commentsList: [],
+              reactionsList: [],
+              reactionsBreakdown: {},
+              reactedUserIds: [],
+              pollOptions: incoming.pollOptions ? safeJson(incoming.pollOptions, []) : undefined,
+              pollVotes: incoming.pollVotes ? safeJson(incoming.pollVotes, {}) : undefined,
+            };
+            void loadPost(incoming.id).then((full) => {
+              if (!full) return;
+              setPosts((current) => current.map((post) => (post.id === full.id ? full : post)));
+            });
+            return [optimistic, ...prev];
           });
         }
         break;

@@ -3,6 +3,7 @@
 import React, { useState, Suspense } from "react";
 import { useRouter, useSearchParams } from "next/navigation";
 import { Gift, ArrowRight, Lock } from "lucide-react";
+import { registerMember } from "@/lib/client/api";
 
 function JoinContent() {
   const router = useRouter();
@@ -32,17 +33,12 @@ function JoinContent() {
     try {
       // Register a REAL account: password is hashed server-side, a session
       // cookie is issued, and the referral bounty is attributed atomically.
-      const res = await fetch("/api/auth/register", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          name: name.trim(),
-          username: username.trim(),
-          password,
-          referralCode: refCode || undefined,
-        }),
+      const data = await registerMember({
+        name: name.trim(),
+        username: username.trim(),
+        password,
+        referralCode: refCode || undefined,
       });
-      const data = await res.json();
 
       if (!data.success) {
         setError(data.error || "Failed to create account");

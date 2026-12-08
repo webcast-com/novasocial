@@ -3,6 +3,7 @@
 import React, { useState, useEffect } from "react";
 import { User, ActivityRuleItem, FlashEventItem } from "@/types";
 import { Shield, Settings, Zap, Check, Save, ToggleLeft, ToggleRight, RefreshCw, AlertCircle, Sparkles, Rocket } from "lucide-react";
+import { callRpc, listActivityRules, listFlashEvents } from "@/lib/client/api";
 
 interface Props {
   currentUser: User | null;
@@ -23,26 +24,16 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
   const [togglingEventId, setTogglingEventId] = useState<number | null>(null);
 
   const fetchEvents = async () => {
-    try {
-      const res = await fetch("/api/admin/events");
-      const data = await res.json();
-      if (data.success) setEvents(data.events);
-    } catch (err) {
-      console.error("Fetch events error:", err);
-    }
+    const data = await listFlashEvents();
+    if (data.success) setEvents(data.events);
   };
 
   const handleToggleEvent = async (evt: FlashEventItem) => {
     setTogglingEventId(evt.id);
     try {
-      const res = await fetch("/api/admin/events", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ action: "toggle", id: evt.id, isActive: !evt.isActive }),
-      });
-      const data = await res.json();
+      const data = await callRpc("admin_event_toggle", { id: evt.id, isActive: !evt.isActive });
       if (data.success) {
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Saved.");
         fetchEvents();
       } else {
         onShowToast(data.error || "Failed to toggle event", undefined, true);
@@ -57,8 +48,7 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
   const fetchRules = async () => {
     setLoading(true);
     try {
-      const res = await fetch("/api/admin/rules");
-      const data = await res.json();
+      const data = await listActivityRules();
       if (data.success) {
         setRules(data.rules);
         const pts: Record<number, number> = {};
@@ -93,21 +83,16 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
 
     setSavingId(rule.id);
     try {
-      const res = await fetch("/api/admin/rules", {
-        method: "PUT",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          id: rule.id,
-          name: rule.name,
-          description: rule.description,
-          points: newPoints,
-          isActive: newActive,
-          dailyCap: rule.dailyCap,
-        }),
+      const data = await callRpc("admin_rule_update", {
+        id: rule.id,
+        name: rule.name,
+        description: rule.description,
+        points: newPoints,
+        isActive: newActive,
+        dailyCap: rule.dailyCap,
       });
-      const data = await res.json();
       if (data.success) {
-        onShowToast(data.message);
+        onShowToast(data.message ?? "Saved.");
         fetchRules();
       } else {
         onShowToast(data.error || "Failed to update rule", undefined, true);
