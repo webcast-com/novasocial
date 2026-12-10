@@ -99,6 +99,8 @@ members are created by signing up, not by the seed.
 | Realtime events never arrive | The table is not in the `supabase_realtime` publication. |
 | A live room shows "connecting…" and never plays | No TURN relay is configured, or the room expired: check `NEXT_PUBLIC_TURN_*` (see README) and that the host page is still open (it heartbeats every 15 s). |
 | A broadcast stays listed after the host closed the tab | Apply `20261210000000_live_rooms_public_access.sql`; without it nothing retires the room. |
+| Groups page: "Could not create group" / 42804 on `is_direct` | The deployed `chat_create_group` had `is_direct` and `created_by_id` swapped. Apply `20261210001000_communities_fix.sql`. |
+| Groups page: roster empty or `permission denied for table community_memberships` | The page read RLS tables directly. Apply `20261210001000_communities_fix.sql` (the roster/ list/history now go through `app_community_roster`, `app_community_list` and `app_chat_messages`). |
 
 ## 5. Verifying a deploy
 

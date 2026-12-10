@@ -34,7 +34,7 @@ export default function Navbar({
     ...(currentUser ? [{ id: "messages", label: "Messages", fullLabel: "Private Messages", icon: "✉️" }] : []),
     { id: "live", label: "Live", fullLabel: "Live Broadcasts", icon: "📡", badge: "WebRTC" },
     { id: "ideas", label: "Ideas", fullLabel: "Ideas & Roadmap", icon: "💡", badge: "New" },
-    { id: "chat", label: "Groups", fullLabel: "Communities", icon: "🗨️", badge: "Live" },
+    { id: "chat", label: "Groups", fullLabel: "Groups", icon: "🗨️", badge: "Live" },
     { id: "quests", label: "Quests", fullLabel: "Quests & Streaks", icon: "🎯", badge: "Daily" },
     ...(currentUser ? [{ id: "referrals", label: "Referrals", fullLabel: "Referrals & Invites", icon: "🎁", badge: "200 pts" }] : []),
     { id: "leaderboard", label: "Ranking", fullLabel: "Leaderboard", icon: "👑" },
@@ -237,8 +237,10 @@ export default function Navbar({
                   )}
                   <span className={`relative z-10 flex items-center gap-2 ${isActive ? "text-white" : "text-slate-400 hover:text-slate-200"}`}>
                     <span>{item.icon}</span>
-                    <span className="hidden sm:inline">{item.label}</span>
-                    <span className="sm:hidden">{item.fullLabel}</span>
+                    {/* One name per destination: `fullLabel` is only a tooltip.
+                        This tab used to read "Communities" on a narrow screen
+                        and "Groups" on a wide one. */}
+                    <span>{item.label}</span>
                     {item.badge && (
                       <span className={`ml-1 px-1.5 py-0.5 rounded text-[10px] font-black uppercase tracking-wider ${isActive ? "bg-white/20 text-white" : "bg-rose-500 text-white animate-pulse"}`}>
                         {item.badge}

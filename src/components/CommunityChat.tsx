@@ -53,6 +53,10 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
         if (autoSelectFirst && data.groups.length > 0 && !selectedGroup) {
           setSelectedGroup(data.groups[0]);
         }
+        // Keep the open channel in sync (membership / member count).
+        setSelectedGroup((current) =>
+          current ? data.groups.find((group) => group.id === current.id) ?? current : current
+        );
       }
     } finally {
       setLoadingGroups(false);
@@ -63,7 +67,12 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
     setLoadingMessages(true);
     try {
       const data = await listChatMessages(groupId);
-      if (data.success) setMessages(data.messages);
+      if (data.success) {
+        setMessages(data.messages);
+      } else {
+        setMessages([]);
+        onShowToast(data.error || "Could not load this channel's messages.", undefined, true);
+      }
     } finally {
       setLoadingMessages(false);
     }
@@ -95,7 +104,7 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
   const handleSendMessage = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
-      onShowToast("Please select an active persona first", undefined, true);
+      onShowToast("Sign in to post in a channel.", undefined, true);
       return;
     }
     if (!selectedGroup) return;
@@ -129,7 +138,7 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
   const handleCreateGroup = async (e: React.FormEvent) => {
     e.preventDefault();
     if (!currentUser) {
-      onShowToast("Please select an active persona first", undefined, true);
+      onShowToast("Sign in to create a channel.", undefined, true);
       return;
     }
     if (!newGroupName.trim()) {
@@ -246,6 +255,10 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
                       {group.description && (
                         <p className="text-xs text-slate-400 truncate mt-1">{group.description}</p>
                       )}
+                      <p className="text-[10px] font-bold text-slate-500 mt-1">
+                        {group.memberCount ?? 0} member{(group.memberCount ?? 0) === 1 ? "" : "s"}
+                        {group.isMember ? " · joined" : ""}
+                      </p>
                     </div>
                   </div>
                 );
@@ -269,12 +282,20 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
                   </div>
                   <p className="text-xs text-slate-400 mt-0.5">{selectedGroup.description || "Active community chat room"}</p>
                 </div>
-                <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs font-extrabold text-amber-400">
-                  <Zap className="w-3.5 h-3.5 fill-current" />
-                  <span>+15 pts / msg</span>
+                <div className="flex items-center gap-1.5 bg-slate-950 px-3 py-1.5 rounded-xl border border-slate-800 text-xs font-extrabold text-slate-300">
+                  <Users className="w-3.5 h-3.5 text-indigo-400" />
+                  <span>{selectedGroup.memberCount ?? 0} members</span>
                 </div>
               </div>
-              <CommunityRoster groupId={selectedGroup.id} currentUser={currentUser} onShowToast={onShowToast} />
+              <CommunityRoster
+                groupId={selectedGroup.id}
+                currentUser={currentUser}
+                onShowToast={onShowToast}
+                onChange={() => {
+                  void fetchGroups();
+                  void fetchMessages(selectedGroup.id);
+                }}
+              />
 
               {/* Messages Body */}
               <div className="flex-1 overflow-y-auto py-4 space-y-4 pr-2 custom-scrollbar">

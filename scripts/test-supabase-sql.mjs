@@ -47,6 +47,7 @@ for (const file of [
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
   "supabase/migrations/20261210000000_live_rooms_public_access.sql",
+  "supabase/migrations/20261210001000_communities_fix.sql",
 ]) {
   const text = await readFile(file, "utf8");
   try {
@@ -237,6 +238,64 @@ await expectError("members cannot post in channels they have not joined", () =>
 await rpc("community_join", { groupId: groups[0].id });
 const chat = await rpc("chat_send", { groupId: groups[0].id, content: "Joined the lounge 👋" });
 check("members chat after joining", chat.success === true);
+
+// Communities page (the "Groups" tab). The page reads the channel list, the
+// member roster and the history through SECURITY DEFINER functions; these
+// checks cover creating a channel, the roster agreeing with the RLS tables and
+// the creator being allowed to moderate their own channel.
+const created = await rpc("chat_create_group", {
+  name: "Design Critique", description: "Share work in progress", category: "Ideas",
+});
+check("a member can create a channel", created.success === true && created.group?.id > 0,
+  JSON.stringify(created.error));
+check("the creator becomes its moderator", created.group?.created_by_id === memberProfile.id,
+  String(created.group?.created_by_id));
+
+await anon();
+const anonChannels = await q(`select public.app_community_list() as r`);
+const publicGroups = anonChannels[0].r.groups;
+check("the channel list is readable while signed out",
+  Array.isArray(publicGroups) && publicGroups.length >= 4, JSON.stringify(publicGroups).slice(0, 120));
+check("the channel list carries member counts",
+  publicGroups.every((group) => typeof group.memberCount === "number" && group.memberCount >= 0));
+check("a signed-out member is marked as not joined",
+  publicGroups.every((group) => group.isMember === false));
+
+await asUser(MEMBER);
+const memberList = (await q(`select public.app_community_list() as r`))[0].r.groups;
+const joinedRow = memberList.find((group) => group.id === groups[0].id);
+check("the channel list marks the caller's membership",
+  joinedRow?.isMember === true && joinedRow?.myRole === "member", JSON.stringify(joinedRow));
+const rosterRead = (await q(`select public.app_community_roster($1::int) as r`, [groups[0].id]))[0].r;
+check("the roster returns the member with their profile",
+  rosterRead.success === true && rosterRead.members.some((row) => row.userId === memberProfile.id && row.username === "elena_tech"),
+  JSON.stringify(rosterRead).slice(0, 160));
+check("the roster reports the caller's role and moderation rights",
+  rosterRead.isMember === true && rosterRead.myRole === "member" && rosterRead.canModerate === false);
+
+// Page reads must not depend on the RLS tables being directly readable, and the
+// history function must agree with RLS about who may read a channel.
+check("channel history loads for a member",
+  (await q(`select public.app_chat_messages($1::int) as r`, [groups[0].id]))[0].r.messages.length >= 1);
+
+// A channel someone else created, which this member has not joined: the page
+// must show the channel but withhold its history. RLS on chat_messages says the
+// same thing; the function is what the page actually reads.
+await asUser(ADMIN);
+const adminChannel = await rpc("chat_create_group", { name: "Admin Only Lab" });
+await asUser(MEMBER);
+const outsider = (await q(`select public.app_chat_messages($1::int) as r`, [adminChannel.group.id]))[0].r;
+check("channel history is withheld from non-members",
+  outsider.isMember === false && outsider.messages.length === 0, JSON.stringify(outsider).slice(0, 120));
+await expectError("members cannot change roles in channels they do not moderate", () =>
+  rpc("community_set_role", { groupId: adminChannel.group.id, userId: adminProfile.id, role: "member" }), "forbidden");
+
+// The creator — not just an admin — moderates the channel they created.
+await rpc("community_join", { groupId: created.group.id });
+const moderated = await rpc("community_set_role", {
+  groupId: created.group.id, userId: adminProfile.id, role: "moderator",
+});
+check("the channel creator can change roles", moderated.success === true, JSON.stringify(moderated.error));
 
 console.log("\nSocial graph, ideas and referrals");
 const follow = await rpc("toggle_follow", { profileId: adminProfile.id });

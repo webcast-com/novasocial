@@ -13,7 +13,16 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient, usernameToEmail } from "@/lib/supabase/client";
 import { SUPABASE_UPLOAD_BUCKET, isSupabaseConfigured } from "@/lib/supabase/config";
 import { getTierForPoints } from "@/lib/tiers";
-import type { User, PostItem, CommentItem, ReactionItem, LiveRoomItem } from "@/types";
+import type {
+  User,
+  PostItem,
+  CommentItem,
+  ReactionItem,
+  LiveRoomItem,
+  ChatGroupItem,
+  ChatMessageItem,
+  CommunityMemberItem,
+} from "@/types";
 
 // ---------------------------------------------------------------------------
 // Generic helpers
@@ -833,71 +842,79 @@ export async function profileStats(profileId: number): Promise<
 // Chat, communities, direct messages
 // ---------------------------------------------------------------------------
 
-export async function listChatGroups(): Promise<Result<{ groups: any[] }>> {
+// ---------------------------------------------------------------------------
+// Communities (channels / groups) and their chat history
+// ---------------------------------------------------------------------------
+
+/**
+ * The community sidebar.
+ *
+ * Read through `app_community_list()` so the list works for a visitor who is not
+ * signed in and carries each channel's member count plus the caller's own
+ * membership — the tables themselves are RLS-protected.
+ */
+export async function listChatGroups(): Promise<Result<{ groups: ChatGroupItem[] }>> {
   try {
-    const client = requireClient();
-    const { data, error } = await client
-      .from("chat_groups")
-      .select("*")
-      .order("created_at", { ascending: false });
+    const { data, error } = await requireClient().rpc("app_community_list");
     if (error) return failure(humanizeError(error));
-    return { success: true, groups: camelizeRows(data) };
+    const groups = ((data as any)?.groups ?? []) as ChatGroupItem[];
+    return { success: true, groups };
   } catch (error) {
     return failure(humanizeError(error));
   }
 }
 
-export async function listChatMessages(groupId: number): Promise<Result<{ messages: any[] }>> {
+/**
+ * Message history for one channel.
+ *
+ * `app_chat_messages()` applies the same rule as RLS (members only) and returns
+ * the sender fields already denormalised on the row, so a member never has to
+ * read the `users` table to render the page.
+ */
+export async function listChatMessages(
+  groupId: number
+): Promise<Result<{ messages: ChatMessageItem[]; isMember: boolean }>> {
   try {
-    const client = requireClient();
-    const [{ data, error }, { data: members }] = await Promise.all([
-      client.from("chat_messages").select("*").eq("group_id", groupId).order("created_at"),
-      client.from("users").select("id, name, username, avatar_url"),
-    ]);
+    const { data, error } = await requireClient().rpc("app_chat_messages", { p_group_id: groupId });
     if (error) return failure(humanizeError(error));
-    const byId = membersById(members ?? []);
-    const messages = camelizeRows<any>(data).map((message) => {
-      const sender = byId.get(message.senderId);
-      return {
-        ...message,
-        senderName: sender?.name ?? "Member",
-        senderUsername: sender?.username ?? "member",
-        senderAvatar: sender?.avatarUrl ?? null,
-      };
-    });
-    return { success: true, messages };
+    const payload = (data as any) ?? {};
+    return {
+      success: payload.success !== false,
+      messages: (payload.messages ?? []) as ChatMessageItem[],
+      isMember: Boolean(payload.isMember),
+    };
   } catch (error) {
     return failure(humanizeError(error));
   }
 }
 
 export async function communityRoster(groupId: number): Promise<
-  Result<{ members: any[]; isMember: boolean; myRole: string | null; canModerate: boolean }>
+  Result<{ members: CommunityMemberItem[]; isMember: boolean; myRole: string | null; canModerate: boolean }>
 > {
   try {
-    const client = requireClient();
-    const { data: memberships, error } = await client
-      .from("community_memberships")
-      .select("*")
-      .eq("group_id", groupId);
+    const { data, error } = await requireClient().rpc("app_community_roster", { p_group_id: groupId });
     if (error) return failure(humanizeError(error));
-
-    const { data: members } = await client.from("users").select(USER_COLUMNS);
-    const byId = membersById(members ?? []);
-
-    const me = await getCurrentUser();
-    const roster = camelizeRows<any>(memberships);
-    const rows = roster
-      .filter((row) => byId.has(row.userId))
-      .map((row) => ({ ...row, user: serializeUser(byId.get(row.userId)) }));
-    const mine = me ? roster.find((row) => row.userId === me.id) : null;
-
+    const payload = (data as any) ?? {};
+    const members: CommunityMemberItem[] = (payload.members ?? []).map((row: any) => ({
+      id: row.id,
+      groupId: row.groupId,
+      userId: row.userId,
+      role: row.role === "moderator" ? "moderator" : "member",
+      createdAt: row.createdAt,
+      user: {
+        id: row.userId,
+        name: row.name ?? "Member",
+        username: row.username ?? "member",
+        avatarUrl: row.avatarUrl ?? null,
+        role: "user",
+      },
+    }));
     return {
-      success: true,
-      members: rows,
-      isMember: Boolean(mine),
-      myRole: mine?.role ?? null,
-      canModerate: me?.role === "admin" || mine?.role === "moderator",
+      success: payload.success !== false,
+      members,
+      isMember: Boolean(payload.isMember),
+      myRole: payload.myRole ?? null,
+      canModerate: Boolean(payload.canModerate),
     };
   } catch (error) {
     return failure(humanizeError(error));

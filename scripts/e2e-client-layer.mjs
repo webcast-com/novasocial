@@ -57,6 +57,7 @@ for (const file of [
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
   "supabase/migrations/20261210000000_live_rooms_public_access.sql",
+  "supabase/migrations/20261210001000_communities_fix.sql",
 ]) {
   await sql(await readFile(path.join(ROOT, file), "utf8"));
 }
@@ -225,15 +226,20 @@ const server = http.createServer(async (req, res) => {
       // The public live listing and the liveness actions are called directly
       // (they are not part of the app_rpc dispatcher), exactly as the browser
       // does it.
-      if (fn === "app_live_rooms" || fn === "app_live_rpc") {
-        const args = fn === "app_live_rooms"
-          ? []
-          : [json.p_action, JSON.stringify(json.p_payload ?? {})];
+      const direct = {
+        app_live_rooms: { sql: `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as r from public.app_live_rooms() r`, args: null },
+        app_live_rpc: { sql: `select public.app_live_rpc($1, $2::jsonb) as r`, args: "live" },
+        app_community_list: { sql: `select public.app_community_list() as r`, args: [] },
+        app_community_roster: { sql: `select public.app_community_roster($1::int) as r`, args: "group" },
+        app_chat_messages: { sql: `select public.app_chat_messages($1::int) as r`, args: "group" },
+      };
+      if (direct[fn]) {
+        const spec = direct[fn];
+        let args = spec.args;
+        if (args === "live") args = [json.p_action, JSON.stringify(json.p_payload ?? {})];
+        if (args === "group") args = [json.p_group_id];
         const result = await asRole(role, claims?.sub, claims?.email, async () => {
-          const sqlText = fn === "app_live_rooms"
-            ? `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as r from public.app_live_rooms() r`
-            : `select public.app_live_rpc($1, $2::jsonb) as r`;
-          const rows = await q(sqlText, args);
+          const rows = await q(spec.sql, args ?? []);
           return rows[0].r;
         });
         return send(200, result);
@@ -537,6 +543,19 @@ const chatSent = await API.callRpc("chat_send", { groupId: groups.groups[0].id, 
 check("channel message sends", chatSent.success === true, JSON.stringify(chatSent.error));
 const chatHistory = await API.listChatMessages(groups.groups[0].id);
 check("channel history loads with sender names", chatHistory.success && chatHistory.messages.length >= 1 && chatHistory.messages[0]?.senderName !== undefined, JSON.stringify(chatHistory.error));
+check("channel history reports membership", chatHistory.isMember === true);
+// Regression: creating a channel used to fail inside the RPC (swapped
+// is_direct / created_by_id), and the sidebar had no member counts.
+const newChannel = await API.callRpc("chat_create_group", { name: "Design Critique", description: "WIP review" });
+check("a channel can be created from the community page", newChannel.success === true && newChannel.group?.id > 0, JSON.stringify(newChannel.error));
+const groupsAfter = await API.listChatGroups();
+const createdRow = groupsAfter.groups.find((group) => group.id === newChannel.group?.id);
+check("the new channel appears in the sidebar", Boolean(createdRow), JSON.stringify(groupsAfter.groups.map((g) => g.id)));
+check("the sidebar carries member counts and membership",
+  typeof createdRow?.memberCount === "number" && createdRow?.isMember === true && createdRow?.myRole === "moderator",
+  JSON.stringify(createdRow));
+check("the sidebar lists the channels for the member",
+  groupsAfter.groups.every((group) => typeof group.memberCount === "number"));
 
 console.log("\nLive rooms");
 // Regression: the live page reads through `listLiveRooms` (host join +
