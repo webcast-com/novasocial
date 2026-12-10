@@ -177,7 +177,7 @@ column-level grants so a read that RLS would reject fails here too.
 - `scripts/test-supabase-sql.mjs` — PGlite harness that runs those migrations.
 - `scripts/e2e-client-layer.mjs` — drives the real client against the same SQL.
 
-### Realtime signalling
+### Realtime signalling and WebRTC connectivity
 
 Live rooms (`src/components/LiveBroadcast.tsx`) exchange SDP offers/answers and
 ICE candidates over the broadcast channel `live-room:<roomId>`; targeted messages
@@ -185,11 +185,44 @@ carry `{ fromUserId, toUserId }` so a room's participants only act on their own
 negotiation. Postgres changes keep the feed, chat, notifications and leaderboard
 in sync.
 
+How a broadcast stays connected:
+
+* **Presence, not a single handshake.** The host and every viewer track
+  presence on the same channel. The host offers to anyone in the room that has
+  no peer connection — so late joiners, refreshes, and reconnects all work — and
+  a viewer whose peer drops asks the host for a fresh offer.
+* **The listing is public.** `listLiveRooms()` calls the SECURITY DEFINER
+  `app_live_rooms()` function, so "Live now" renders for signed-out visitors
+  instead of requiring a session.
+* **Rooms expire.** The host sends a heartbeat every 15 s; a room with no
+  heartbeat for 90 s is retired by `app_expire_live_rooms()` and disappears from
+  the listing, so a closed tab cannot leave a room that nobody can connect to.
+  Starting a new room also closes the host's previous one.
+* **TURN is required for real networks.** STUN alone only works when at least
+  one peer has a reachable public address. Two peers behind carrier-grade NAT
+  (mobile data) or a UDP-blocking office firewall will complete the signalling
+  handshake and then never pass media — the classic "it says connecting
+  forever" failure. Configure a relay with:
+
+  ```
+  NEXT_PUBLIC_TURN_URL=turn:relay.example.com:3478
+  NEXT_PUBLIC_TURN_USERNAME=...
+  NEXT_PUBLIC_TURN_CREDENTIAL=...
+  # or a comma-separated list:
+  NEXT_PUBLIC_TURN_URLS=turn:relay:3478,turns:relay:443?transport=tcp
+  ```
+
+  These are build-time values, so re-deploy after changing them. The public
+  `openrelayproject` demo credentials that used to be reused across tutorials
+  were retired by the provider — use your own coturn or a hosted TURN plan.
+
 ## Roadmap
 
 Pagination + DB indexes, Zod validation shared between client and functions,
 Playwright coverage in CI, TanStack Query, Web Push notifications, moderation
-queue, TURN server for NAT-restricted WebRTC.
+queue, self-hosted coturn (or a hosted TURN plan) wired to the
+`NEXT_PUBLIC_TURN_*` variables, multi-viewer SFU for rooms beyond a handful of
+participants.
 
 ---
 

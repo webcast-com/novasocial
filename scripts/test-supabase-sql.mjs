@@ -46,6 +46,7 @@ for (const file of [
   "supabase/migrations/20261208001300_client_backend_rpc2.sql",
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
+  "supabase/migrations/20261210000000_live_rooms_public_access.sql",
 ]) {
   const text = await readFile(file, "utf8");
   try {
@@ -75,6 +76,11 @@ const asUser = async (uid, meta = {}) => {
 const anon = async () => sql(`select set_config('test.uid', '', false)`);
 const rpc = async (action, payload = {}) => {
   const rows = await q(`select public.app_rpc($1, $2::jsonb) as r`, [action, JSON.stringify(payload)]);
+  return rows[0].r;
+};
+// Liveness actions the browser calls directly: `supabase.rpc('app_live_rpc')`.
+const liveRpc = async (action, payload = {}) => {
+  const rows = await q(`select public.app_live_rpc($1, $2::jsonb) as r`, [action, JSON.stringify(payload)]);
   return rows[0].r;
 };
 const expectError = async (label, fn, messagePart) => {
@@ -281,8 +287,53 @@ const live = await rpc("live_start", { title: "Community AMA", description: "Ask
 check("live room started", live.success === true);
 const joined = await rpc("live_join", { roomId: live.room.id });
 check("room join works", joined.success === true);
-const ended = await rpc("live_end", { roomId: live.room.id });
-check("host can end the room", ended.success === true);
+
+// Public accessibility: the "Live now" list must be readable without a session
+// (the browser calls `app_live_rooms`, not the RLS tables).
+await anon();
+const publicList = await q(`select * from public.app_live_rooms()`);
+check("anonymous visitors can see the live room", publicList.length === 1 && publicList[0].id === live.room.id,
+  JSON.stringify(publicList));
+check("the public listing carries the host card and viewer count",
+  publicList[0]?.host_username === "admin_maya" && Number(publicList[0]?.viewer_count) >= 1,
+  JSON.stringify(publicList[0]));
+check("the public listing does not leak participant identities",
+  !Object.keys(publicList[0] ?? {}).some((key) => key.includes("user_id") && key !== "host_id"),
+  Object.keys(publicList[0] ?? {}).join(","));
+
+await asUser(ADMIN);
+check("heartbeat keeps the room on air", (await liveRpc("live_heartbeat", { roomId: live.room.id })).success === true);
+await sql(`update public.live_rooms set heartbeat_at = now() - interval '10 minutes' where id = ${live.room.id}`);
+await anon();
+check("a room that stopped heartbeating is retired from the listing",
+  (await q(`select * from public.app_live_rooms()`)).length === 0);
+await asUser(ADMIN);
+await expectError("a retired room can no longer be joined", () => rpc("live_join", { roomId: live.room.id }), "room_not_found");
+
+// A host that starts again retires its previous room, so no ghost stays listed.
+const first = await rpc("live_start", { title: "First room", mode: "video" });
+const second = await rpc("live_start", { title: "Second room", mode: "video" });
+await anon();
+const afterRestart = await q(`select id from public.app_live_rooms()`);
+check("starting a new room closes the host's previous one",
+  afterRestart.length === 1 && afterRestart[0].id === second.room.id, JSON.stringify(afterRestart));
+
+await asUser(MEMBER);
+const memberJoined = await rpc("live_join", { roomId: second.room.id });
+check("a member can join the broadcast", memberJoined.success === true);
+check("leaving removes the participant", (await liveRpc("live_leave", { roomId: second.room.id })).success === true);
+const remaining = await q(`select count(*)::int c from public.live_room_participants where room_id = ${second.room.id} and user_id = ${memberProfile.id}`);
+check("viewer count drops after leaving", remaining[0].c === 0);
+await expectError("a member cannot end someone else's room", () => liveRpc("live_end", { roomId: second.room.id }), "forbidden");
+await expectError("a member cannot heartbeat someone else's room", () => liveRpc("live_heartbeat", { roomId: second.room.id }), "forbidden");
+
+await asUser(ADMIN);
+check("host can end the room", (await liveRpc("live_end", { roomId: second.room.id })).success === true);
+await anon();
+check("an ended room disappears from the public listing", (await q(`select * from public.app_live_rooms()`)).length === 0);
+await expectError("the liveness function refuses anonymous callers", async () => {
+  await q(`select public.app_live_rpc('live_end', '{"roomId":1}'::jsonb)`);
+}, "not_signed_in");
 
 console.log("\nHealth of generated activity");
 const logs = await q(`select activity_type, count(*)::int c from public.activity_logs group by 1 order by 1`);

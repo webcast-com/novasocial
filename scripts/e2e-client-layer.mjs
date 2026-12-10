@@ -56,6 +56,7 @@ for (const file of [
   "supabase/migrations/20261208001300_client_backend_rpc2.sql",
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
+  "supabase/migrations/20261210000000_live_rooms_public_access.sql",
 ]) {
   await sql(await readFile(path.join(ROOT, file), "utf8"));
 }
@@ -220,6 +221,24 @@ const server = http.createServer(async (req, res) => {
     // ---- PostgREST: rpc ----
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const fn = url.pathname.split("/").pop();
+
+      // The public live listing and the liveness actions are called directly
+      // (they are not part of the app_rpc dispatcher), exactly as the browser
+      // does it.
+      if (fn === "app_live_rooms" || fn === "app_live_rpc") {
+        const args = fn === "app_live_rooms"
+          ? []
+          : [json.p_action, JSON.stringify(json.p_payload ?? {})];
+        const result = await asRole(role, claims?.sub, claims?.email, async () => {
+          const sqlText = fn === "app_live_rooms"
+            ? `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as r from public.app_live_rooms() r`
+            : `select public.app_live_rpc($1, $2::jsonb) as r`;
+          const rows = await q(sqlText, args);
+          return rows[0].r;
+        });
+        return send(200, result);
+      }
+
       if (fn !== "app_rpc") return send(404, { message: `Could not find the function ${fn}` });
 
       const fallback = (key) => url.searchParams.get(key);
@@ -527,6 +546,18 @@ check("live room starts", liveRoom.success && liveRoom.room?.id, JSON.stringify(
 const liveList = await API.listLiveRooms();
 check("live room list shows the host", liveList.success && liveList.rooms.length >= 1 && liveList.rooms[0]?.host?.username !== undefined, JSON.stringify(liveList.error));
 check("live room list is camelCase", liveList.rooms[0]?.hostId !== undefined && liveList.rooms[0]?.createdAt !== undefined);
+const heartbeat = await API.heartbeatLiveRoom(liveRoom.room.id);
+check("host heartbeat keeps the room listed", heartbeat.success === true, JSON.stringify(heartbeat.error));
+check("the heartbeat refreshed the lease", (await API.listLiveRooms()).rooms.some((room) => room.id === liveRoom.room.id));
+check("leaving a room works", (await API.leaveLiveRoom(liveRoom.room.id)).success === true);
+check("the host's own room can be ended", (await API.endLiveRoom(liveRoom.room.id)).success === true);
+// Public accessibility: the listing is a SECURITY DEFINER read, so it must
+// still answer after sign-out (this used to require a session and fail).
+await API.signOut();
+const publicRooms = await API.listLiveRooms();
+check("the live listing is readable while signed out", publicRooms.success === true, JSON.stringify(publicRooms.error));
+check("signed-out listings carry the room card", Array.isArray(publicRooms.rooms));
+check("sign back in as the member", (await API.signIn("elena_tech", "password123")).success === true);
 
 console.log("\nIdeas + referrals");
 const idea = await API.callRpc("idea_create", { title: "Dark mode by default", description: "Many members read at night and would like a calmer palette.", category: "Product", impact: "medium" });

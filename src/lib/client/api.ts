@@ -13,7 +13,7 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient, usernameToEmail } from "@/lib/supabase/client";
 import { SUPABASE_UPLOAD_BUCKET, isSupabaseConfigured } from "@/lib/supabase/config";
 import { getTierForPoints } from "@/lib/tiers";
-import type { User, PostItem, CommentItem, ReactionItem } from "@/types";
+import type { User, PostItem, CommentItem, ReactionItem, LiveRoomItem } from "@/types";
 
 // ---------------------------------------------------------------------------
 // Generic helpers
@@ -992,41 +992,134 @@ export async function listConversationMessages(conversationId: number): Promise<
   }
 }
 
-export async function listLiveRooms(): Promise<Result<{ rooms: any[] }>> {
+// ---------------------------------------------------------------------------
+// Live rooms
+// ---------------------------------------------------------------------------
+
+const LIVE_ROOM_COLUMNS =
+  "id, host_id, title, description, mode, status, created_at, ended_at, host_name, host_username, host_avatar, viewer_count";
+
+/**
+ * The public "Live now" list.
+ *
+ * Reads go through `app_live_rooms()` (SECURITY DEFINER) rather than joining
+ * `live_rooms` and `users` from the browser: the listing has to work for a
+ * visitor who is not signed in, and for any member whose direct table read is
+ * restricted. The function only returns public room and host columns.
+ */
+export async function listLiveRooms(): Promise<Result<{ rooms: LiveRoomItem[] }>> {
   try {
     const client = requireClient();
-    const me = await getCurrentUser();
-    if (!me) return failure("You must be signed in.");
-
-    const [{ data: rooms, error }, { data: members }, { data: participants }] = await Promise.all([
-      client
-        .from("live_rooms")
-        .select("*")
-        .eq("status", "live")
-        .order("created_at", { ascending: false })
-        .limit(50),
-      client.from("users").select(USER_COLUMNS),
-      client.from("live_room_participants").select("room_id, user_id"),
+    const [{ data, error }, me] = await Promise.all([
+      client.rpc("app_live_rooms"),
+      getCurrentUser(),
     ]);
     if (error) return failure(humanizeError(error));
 
-    const byId = membersById(members ?? []);
-    const items: any[] = [];
-    for (const room of camelizeRows<any>(rooms)) {
-      const host = byId.get(room.hostId);
-      if (!host) continue;
-      const joinedRows = camelizeRows<any>(participants).filter((row) => row.roomId === room.id);
-      items.push({
-        ...room,
-        host: serializeUser(host),
-        viewerCount: joinedRows.length,
-        isJoined: joinedRows.some((row) => row.userId === me.id),
-      });
+    let mine = new Set<number>();
+    if (me) {
+      const { data: joined } = await client
+        .from("live_room_participants")
+        .select("room_id")
+        .eq("user_id", me.id);
+      mine = new Set((joined ?? []).map((row: any) => row.room_id));
     }
-    return { success: true, rooms: items };
+
+    const rows = (data ?? []) as Record<string, any>[];
+    const rooms = rows.map((row) => ({
+      id: row.id,
+      hostId: row.host_id,
+      title: row.title,
+      description: row.description ?? null,
+      mode: row.mode === "audio" ? ("audio" as const) : ("video" as const),
+      status: row.status === "ended" ? ("ended" as const) : ("live" as const),
+      createdAt: row.created_at,
+      endedAt: row.ended_at ?? null,
+      host: {
+        id: row.host_id,
+        name: row.host_name,
+        username: row.host_username,
+        avatarUrl: row.host_avatar ?? null,
+      },
+      viewerCount: Number(row.viewer_count ?? 0),
+      isJoined: mine.has(row.id),
+    }));
+    return { success: true, rooms };
   } catch (error) {
     return failure(humanizeError(error));
   }
+}
+
+/** Host heartbeat: keeps a live room on air and in the public listing. */
+export async function heartbeatLiveRoom(roomId: number): Promise<Result> {
+  try {
+    const { data, error } = await requireClient().rpc("app_live_rpc", {
+      p_action: "live_heartbeat",
+      p_payload: { roomId },
+    });
+    if (error) return failure(humanizeError(error));
+    const result = (data as Record<string, any>) ?? {};
+    return { ...result, success: result.success !== false };
+  } catch (error) {
+    return failure(humanizeError(error));
+  }
+}
+
+/** Stop being counted as a participant (viewer leaving, or host closing). */
+export async function leaveLiveRoom(roomId: number): Promise<Result> {
+  try {
+    const { data, error } = await requireClient().rpc("app_live_rpc", {
+      p_action: "live_leave",
+      p_payload: { roomId },
+    });
+    if (error) return failure(humanizeError(error));
+    const result = (data as Record<string, any>) ?? {};
+    return { ...result, success: result.success !== false };
+  } catch (error) {
+    return failure(humanizeError(error));
+  }
+}
+
+/** Host closing the room (also clears the participant roster). */
+export async function endLiveRoom(roomId: number): Promise<Result> {
+  try {
+    const { data, error } = await requireClient().rpc("app_live_rpc", {
+      p_action: "live_end",
+      p_payload: { roomId },
+    });
+    if (error) return failure(humanizeError(error));
+    const result = (data as Record<string, any>) ?? {};
+    return { ...result, success: result.success !== false };
+  } catch (error) {
+    return failure(humanizeError(error));
+  }
+}
+
+/**
+ * ICE servers for a room.
+ *
+ * A STUN-only configuration cannot connect two peers that are both behind
+ * carrier-grade NAT (mobile networks) or a UDP-blocking corporate firewall —
+ * the handshake succeeds but media never flows. `NEXT_PUBLIC_TURN_URL` /
+ * `NEXT_PUBLIC_TURN_USERNAME` / `NEXT_PUBLIC_TURN_CREDENTIAL` supply a relay for
+ * those cases; `NEXT_PUBLIC_TURN_URLS` accepts a comma-separated list.
+ */
+export function liveIceServers(): RTCIceServer[] {
+  const servers: RTCIceServer[] = [
+    { urls: ["stun:stun.l.google.com:19302", "stun:stun1.l.google.com:19302"] },
+  ];
+  const urls = (process.env.NEXT_PUBLIC_TURN_URLS ?? process.env.NEXT_PUBLIC_TURN_URL ?? "")
+    .split(",")
+    .map((url) => url.trim())
+    .filter(Boolean);
+  if (urls.length) {
+    servers.push({
+      urls,
+      username: process.env.NEXT_PUBLIC_TURN_USERNAME || undefined,
+      credential: process.env.NEXT_PUBLIC_TURN_CREDENTIAL || undefined,
+    });
+  }
+  return servers;
 }
 
 // ---------------------------------------------------------------------------

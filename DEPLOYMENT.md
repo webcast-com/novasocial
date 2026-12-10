@@ -97,6 +97,8 @@ members are created by signing up, not by the seed.
 | Registration says “Could not create your account” | `app_signup` raised; the most common cause is an Auth identity whose email is not on `@members.vibepulse.app` (check the Auth user), or the `signup` branch missing from the deployed `app_rpc`. |
 | Uploads fail with `new row violates row-level security policy` | The object path did not start with the caller's `auth.uid()`. |
 | Realtime events never arrive | The table is not in the `supabase_realtime` publication. |
+| A live room shows "connecting…" and never plays | No TURN relay is configured, or the room expired: check `NEXT_PUBLIC_TURN_*` (see README) and that the host page is still open (it heartbeats every 15 s). |
+| A broadcast stays listed after the host closed the tab | Apply `20261210000000_live_rooms_public_access.sql`; without it nothing retires the room. |
 
 ## 5. Verifying a deploy
 
