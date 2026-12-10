@@ -529,9 +529,11 @@ export async function signOut(): Promise<void> {
 export async function listUsers(): Promise<Result<{ users: User[] }>> {
   try {
     const client = requireClient();
+    // `users` only grants the public columns (see USER_COLUMNS): `select("*")`
+    // is rejected with "permission denied for table users" in production.
     const { data, error } = await client
       .from("users")
-      .select("*")
+      .select(USER_COLUMNS)
       .order("total_points", { ascending: false });
     if (error) return failure(humanizeError(error));
     return { success: true, users: (data ?? []).map((row, index) => serializeUser(row, index + 1)) };
@@ -951,17 +953,20 @@ export async function listConversations(): Promise<Result<{ conversations: any[]
         .eq("conversation_id", conversation.id)
         .order("created_at", { ascending: false })
         .limit(1);
+      // PostgREST returns snake_case rows here; compare against `sender_id`
+      // (the previous `senderId` check never matched, so own messages were
+      // counted as unread too).
       const { data: unread } = await client
         .from("direct_messages")
         .select("id, sender_id")
         .eq("conversation_id", conversation.id)
-        .eq("is_read", false) as { data: { id: number; senderId: number }[] | null };
+        .eq("is_read", false);
 
       result.push({
         ...conversation,
         partner: serializeUser(partner),
         lastMessage: latest?.[0]?.content ?? null,
-        unreadCount: (unread ?? []).filter((message) => message.senderId !== me.id).length,
+        unreadCount: (unread ?? []).filter((message) => message.sender_id !== me.id).length,
       });
     }
     return { success: true, conversations: result };

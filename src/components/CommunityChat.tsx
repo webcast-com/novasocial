@@ -81,8 +81,8 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
 
   // Real-time: append incoming messages for the open channel without a refresh
   useRealtime(currentUser?.id, (msg) => {
-    if (msg.type === "chat_message" && msg.payload?.scope === "group_message") {
-      if (selectedGroup && msg.payload.groupId === selectedGroup.id && msg.payload.message) {
+    if (msg.type === "chat_message" && msg.payload?.message) {
+      if (selectedGroup && msg.payload.message.groupId === selectedGroup.id) {
         const incoming = msg.payload.message as ChatMessageItem;
         setMessages((prev) => {
           if (prev.some((m) => m.id === incoming.id)) return prev;
