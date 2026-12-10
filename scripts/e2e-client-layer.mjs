@@ -438,6 +438,12 @@ check("first member is admin", first.user?.role === "admin", first.user?.role);
 check("profile hides credential columns", first.user && !("passwordHash" in first.user) && !("authUserId" in first.user));
 const meProbe = await API.getCurrentUser();
 check("session resolves the member", meProbe?.id === first.user.id);
+// Regression: `users` only grants the public columns in production, so
+// `listUsers` must read through USER_COLUMNS — `select("*")` is rejected with
+// "permission denied for table users" and the profile page shows nothing.
+const memberList = await API.listUsers();
+check("member list loads (profile page)", memberList.success && memberList.users.length >= 1, JSON.stringify(memberList.error));
+check("member list is camelCase with tiers", memberList.users[0]?.totalPoints !== undefined && memberList.users[0]?.tierInfo?.levelName !== undefined);
 
 await reset();
 const member = await API.registerMember({ name: "Elena Rostova", username: "elena_tech", password: "password123" });
@@ -506,6 +512,21 @@ check("chat send to an unjoined channel is rejected", (await API.callRpc("chat_s
 check("joining a community works", (await API.callRpc("community_join", { groupId: groups.groups[0].id })).success === true);
 const roster = await API.communityRoster(groups.groups[0].id);
 check("roster lists the joined member", roster.success && roster.members.length >= 1 && roster.isMember === true);
+// Regression: the communities page reads channel history through
+// `listChatMessages` (RLS: members only) — cover the read, not just the write.
+const chatSent = await API.callRpc("chat_send", { groupId: groups.groups[0].id, content: "Hello channel!" });
+check("channel message sends", chatSent.success === true, JSON.stringify(chatSent.error));
+const chatHistory = await API.listChatMessages(groups.groups[0].id);
+check("channel history loads with sender names", chatHistory.success && chatHistory.messages.length >= 1 && chatHistory.messages[0]?.senderName !== undefined, JSON.stringify(chatHistory.error));
+
+console.log("\nLive rooms");
+// Regression: the live page reads through `listLiveRooms` (host join +
+// participant counts) — cover the read, not just start/join/end.
+const liveRoom = await API.callRpc("live_start", { title: "Community AMA", description: "Ask anything", mode: "audio" });
+check("live room starts", liveRoom.success && liveRoom.room?.id, JSON.stringify(liveRoom.error));
+const liveList = await API.listLiveRooms();
+check("live room list shows the host", liveList.success && liveList.rooms.length >= 1 && liveList.rooms[0]?.host?.username !== undefined, JSON.stringify(liveList.error));
+check("live room list is camelCase", liveList.rooms[0]?.hostId !== undefined && liveList.rooms[0]?.createdAt !== undefined);
 
 console.log("\nIdeas + referrals");
 const idea = await API.callRpc("idea_create", { title: "Dark mode by default", description: "Many members read at night and would like a calmer palette.", category: "Product", impact: "medium" });

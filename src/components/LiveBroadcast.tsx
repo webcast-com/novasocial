@@ -45,8 +45,14 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
   const [showStart, setShowStart] = useState(false);
 
   const localVideo = useRef<HTMLVideoElement>(null);
+  // Viewers render either a <video> or an <audio> element depending on the
+  // room mode, so each gets its own ref; whichever mounts receives the stream.
   const remoteVideo = useRef<HTMLVideoElement>(null);
+  const remoteAudio = useRef<HTMLAudioElement>(null);
   const peers = useRef(new Map<number, RTCPeerConnection>());
+  // ICE candidates that arrive before the remote SDP is set must wait:
+  // `addIceCandidate` before `setRemoteDescription` throws and kills the call.
+  const pendingCandidates = useRef(new Map<number, RTCIceCandidateInit[]>());
   const signalChannel = useRef<ReturnType<NonNullable<ReturnType<typeof supabase>>["channel"]> | null>(null);
   const localStreamRef = useRef<MediaStream | null>(null);
   const roomRef = useRef<LiveRoomItem | null>(null);
@@ -55,10 +61,11 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
   roomRef.current = activeRoom;
 
   useEffect(() => {
-    if (localVideo.current && localStream) localVideo.current.srcObject = localStream;
+    if (localVideo.current) localVideo.current.srcObject = localStream;
   }, [localStream]);
   useEffect(() => {
-    if (remoteVideo.current && remoteStream) remoteVideo.current.srcObject = remoteStream;
+    if (remoteVideo.current) remoteVideo.current.srcObject = remoteStream;
+    if (remoteAudio.current) remoteAudio.current.srcObject = remoteStream;
   }, [remoteStream]);
 
   const loadRooms = async () => {
@@ -115,6 +122,10 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
     localStreamRef.current?.getTracks().forEach((track) => track.stop());
     peers.current.forEach((peer) => peer.close());
     peers.current.clear();
+    pendingCandidates.current.clear();
+    if (localVideo.current) localVideo.current.srcObject = null;
+    if (remoteVideo.current) remoteVideo.current.srcObject = null;
+    if (remoteAudio.current) remoteAudio.current.srcObject = null;
     if (signalChannel.current) {
       void supabase()?.removeChannel(signalChannel.current);
       signalChannel.current = null;
@@ -122,6 +133,19 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
     setLocalStream(null);
     setRemoteStream(null);
     setActiveRoom(null);
+  }, []);
+
+  /** Apply any ICE candidates that arrived before the remote SDP was set. */
+  const flushCandidates = useCallback(async (targetId: number, peer: RTCPeerConnection) => {
+    const queued = pendingCandidates.current.get(targetId) ?? [];
+    pendingCandidates.current.delete(targetId);
+    for (const candidate of queued) {
+      try {
+        await peer.addIceCandidate(candidate);
+      } catch {
+        /* a stale candidate must not kill the connection */
+      }
+    }
   }, []);
 
   /** Join the room's broadcast channel and wire up the signalling protocol. */
@@ -147,13 +171,22 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
           if (payload.type === "offer") {
             peer = configurePeer(from);
             await peer.setRemoteDescription(payload.sdp!);
+            await flushCandidates(from, peer);
             const answer = await peer.createAnswer();
             await peer.setLocalDescription(answer);
             sendSignal(from, { type: "answer", sdp: answer });
           } else if (payload.type === "answer" && peer) {
             await peer.setRemoteDescription(payload.sdp!);
-          } else if (payload.type === "candidate" && peer) {
-            await peer.addIceCandidate(payload.candidate!);
+            await flushCandidates(from, peer);
+          } else if (payload.type === "candidate") {
+            if (peer && peer.remoteDescription) {
+              await peer.addIceCandidate(payload.candidate!);
+            } else {
+              // SDP not set yet — buffer and flush once it is.
+              const queued = pendingCandidates.current.get(from) ?? [];
+              queued.push(payload.candidate!);
+              pendingCandidates.current.set(from, queued);
+            }
           }
         };
         void handle().catch(() =>
@@ -167,7 +200,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
       });
 
     signalChannel.current = channel;
-  }, [configurePeer, currentUser, offerViewer, onShowToast, sendSignal]);
+  }, [configurePeer, currentUser, flushCandidates, offerViewer, onShowToast, sendSignal]);
 
   useEffect(() => stopLocal, [stopLocal]);
 
@@ -229,6 +262,14 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
 
   const isHost = Boolean(activeRoom && currentUser && activeRoom.hostId === currentUser.id);
 
+  if (!currentUser) {
+    return (
+      <div className="rounded-3xl border border-slate-800 bg-slate-900/80 p-12 text-center text-slate-400">
+        Sign in to watch or start live broadcasts.
+      </div>
+    );
+  }
+
   return (
     <div className="space-y-6">
       <div className="flex flex-col justify-between gap-4 rounded-3xl border border-rose-500/25 bg-gradient-to-r from-slate-900 via-rose-950/60 to-slate-900 p-6 sm:flex-row sm:items-center">
@@ -282,9 +323,9 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
               {activeRoom.mode === "video" ? (
                 <video ref={remoteVideo} autoPlay playsInline controls className="aspect-video w-full object-cover" />
               ) : (
-                <div className="flex aspect-video items-center justify-center bg-gradient-to-br from-indigo-950 to-rose-950">
-                  <audio ref={remoteVideo as any} autoPlay controls className="w-3/4" />
+                <div className="flex aspect-video flex-col items-center justify-center gap-4 bg-gradient-to-br from-indigo-950 to-rose-950">
                   <AudioLines className="h-20 w-20 animate-pulse text-rose-300" />
+                  <audio ref={remoteAudio} autoPlay controls className="w-3/4" />
                 </div>
               )}
               {!remoteStream && (
