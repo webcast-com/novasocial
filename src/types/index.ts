@@ -175,6 +175,10 @@ export interface ChatGroupItem {
   createdAt: string;
   lastMessage?: string;
   memberCount?: number;
+  /** Whether the signed-in member belongs to this channel. */
+  isMember?: boolean;
+  /** The signed-in member's role in this channel, if any. */
+  myRole?: "member" | "moderator" | null;
 }
 
 export interface ChatMessageItem {

@@ -56,6 +56,8 @@ for (const file of [
   "supabase/migrations/20261208001300_client_backend_rpc2.sql",
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
+  "supabase/migrations/20261210000000_live_rooms_public_access.sql",
+  "supabase/migrations/20261210001000_communities_fix.sql",
 ]) {
   await sql(await readFile(path.join(ROOT, file), "utf8"));
 }
@@ -220,6 +222,29 @@ const server = http.createServer(async (req, res) => {
     // ---- PostgREST: rpc ----
     if (url.pathname.startsWith("/rest/v1/rpc/")) {
       const fn = url.pathname.split("/").pop();
+
+      // The public live listing and the liveness actions are called directly
+      // (they are not part of the app_rpc dispatcher), exactly as the browser
+      // does it.
+      const direct = {
+        app_live_rooms: { sql: `select coalesce(jsonb_agg(to_jsonb(r)), '[]'::jsonb) as r from public.app_live_rooms() r`, args: null },
+        app_live_rpc: { sql: `select public.app_live_rpc($1, $2::jsonb) as r`, args: "live" },
+        app_community_list: { sql: `select public.app_community_list() as r`, args: [] },
+        app_community_roster: { sql: `select public.app_community_roster($1::int) as r`, args: "group" },
+        app_chat_messages: { sql: `select public.app_chat_messages($1::int) as r`, args: "group" },
+      };
+      if (direct[fn]) {
+        const spec = direct[fn];
+        let args = spec.args;
+        if (args === "live") args = [json.p_action, JSON.stringify(json.p_payload ?? {})];
+        if (args === "group") args = [json.p_group_id];
+        const result = await asRole(role, claims?.sub, claims?.email, async () => {
+          const rows = await q(spec.sql, args ?? []);
+          return rows[0].r;
+        });
+        return send(200, result);
+      }
+
       if (fn !== "app_rpc") return send(404, { message: `Could not find the function ${fn}` });
 
       const fallback = (key) => url.searchParams.get(key);
@@ -518,6 +543,19 @@ const chatSent = await API.callRpc("chat_send", { groupId: groups.groups[0].id, 
 check("channel message sends", chatSent.success === true, JSON.stringify(chatSent.error));
 const chatHistory = await API.listChatMessages(groups.groups[0].id);
 check("channel history loads with sender names", chatHistory.success && chatHistory.messages.length >= 1 && chatHistory.messages[0]?.senderName !== undefined, JSON.stringify(chatHistory.error));
+check("channel history reports membership", chatHistory.isMember === true);
+// Regression: creating a channel used to fail inside the RPC (swapped
+// is_direct / created_by_id), and the sidebar had no member counts.
+const newChannel = await API.callRpc("chat_create_group", { name: "Design Critique", description: "WIP review" });
+check("a channel can be created from the community page", newChannel.success === true && newChannel.group?.id > 0, JSON.stringify(newChannel.error));
+const groupsAfter = await API.listChatGroups();
+const createdRow = groupsAfter.groups.find((group) => group.id === newChannel.group?.id);
+check("the new channel appears in the sidebar", Boolean(createdRow), JSON.stringify(groupsAfter.groups.map((g) => g.id)));
+check("the sidebar carries member counts and membership",
+  typeof createdRow?.memberCount === "number" && createdRow?.isMember === true && createdRow?.myRole === "moderator",
+  JSON.stringify(createdRow));
+check("the sidebar lists the channels for the member",
+  groupsAfter.groups.every((group) => typeof group.memberCount === "number"));
 
 console.log("\nLive rooms");
 // Regression: the live page reads through `listLiveRooms` (host join +
@@ -527,6 +565,18 @@ check("live room starts", liveRoom.success && liveRoom.room?.id, JSON.stringify(
 const liveList = await API.listLiveRooms();
 check("live room list shows the host", liveList.success && liveList.rooms.length >= 1 && liveList.rooms[0]?.host?.username !== undefined, JSON.stringify(liveList.error));
 check("live room list is camelCase", liveList.rooms[0]?.hostId !== undefined && liveList.rooms[0]?.createdAt !== undefined);
+const heartbeat = await API.heartbeatLiveRoom(liveRoom.room.id);
+check("host heartbeat keeps the room listed", heartbeat.success === true, JSON.stringify(heartbeat.error));
+check("the heartbeat refreshed the lease", (await API.listLiveRooms()).rooms.some((room) => room.id === liveRoom.room.id));
+check("leaving a room works", (await API.leaveLiveRoom(liveRoom.room.id)).success === true);
+check("the host's own room can be ended", (await API.endLiveRoom(liveRoom.room.id)).success === true);
+// Public accessibility: the listing is a SECURITY DEFINER read, so it must
+// still answer after sign-out (this used to require a session and fail).
+await API.signOut();
+const publicRooms = await API.listLiveRooms();
+check("the live listing is readable while signed out", publicRooms.success === true, JSON.stringify(publicRooms.error));
+check("signed-out listings carry the room card", Array.isArray(publicRooms.rooms));
+check("sign back in as the member", (await API.signIn("elena_tech", "password123")).success === true);
 
 console.log("\nIdeas + referrals");
 const idea = await API.callRpc("idea_create", { title: "Dark mode by default", description: "Many members read at night and would like a calmer palette.", category: "Product", impact: "medium" });

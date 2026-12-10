@@ -46,6 +46,8 @@ for (const file of [
   "supabase/migrations/20261208001300_client_backend_rpc2.sql",
   "supabase/migrations/20261208001400_client_backend_signup.sql",
   "supabase/migrations/20261208002000_harden_public_access.sql",
+  "supabase/migrations/20261210000000_live_rooms_public_access.sql",
+  "supabase/migrations/20261210001000_communities_fix.sql",
 ]) {
   const text = await readFile(file, "utf8");
   try {
@@ -75,6 +77,11 @@ const asUser = async (uid, meta = {}) => {
 const anon = async () => sql(`select set_config('test.uid', '', false)`);
 const rpc = async (action, payload = {}) => {
   const rows = await q(`select public.app_rpc($1, $2::jsonb) as r`, [action, JSON.stringify(payload)]);
+  return rows[0].r;
+};
+// Liveness actions the browser calls directly: `supabase.rpc('app_live_rpc')`.
+const liveRpc = async (action, payload = {}) => {
+  const rows = await q(`select public.app_live_rpc($1, $2::jsonb) as r`, [action, JSON.stringify(payload)]);
   return rows[0].r;
 };
 const expectError = async (label, fn, messagePart) => {
@@ -232,6 +239,64 @@ await rpc("community_join", { groupId: groups[0].id });
 const chat = await rpc("chat_send", { groupId: groups[0].id, content: "Joined the lounge 👋" });
 check("members chat after joining", chat.success === true);
 
+// Communities page (the "Groups" tab). The page reads the channel list, the
+// member roster and the history through SECURITY DEFINER functions; these
+// checks cover creating a channel, the roster agreeing with the RLS tables and
+// the creator being allowed to moderate their own channel.
+const created = await rpc("chat_create_group", {
+  name: "Design Critique", description: "Share work in progress", category: "Ideas",
+});
+check("a member can create a channel", created.success === true && created.group?.id > 0,
+  JSON.stringify(created.error));
+check("the creator becomes its moderator", created.group?.created_by_id === memberProfile.id,
+  String(created.group?.created_by_id));
+
+await anon();
+const anonChannels = await q(`select public.app_community_list() as r`);
+const publicGroups = anonChannels[0].r.groups;
+check("the channel list is readable while signed out",
+  Array.isArray(publicGroups) && publicGroups.length >= 4, JSON.stringify(publicGroups).slice(0, 120));
+check("the channel list carries member counts",
+  publicGroups.every((group) => typeof group.memberCount === "number" && group.memberCount >= 0));
+check("a signed-out member is marked as not joined",
+  publicGroups.every((group) => group.isMember === false));
+
+await asUser(MEMBER);
+const memberList = (await q(`select public.app_community_list() as r`))[0].r.groups;
+const joinedRow = memberList.find((group) => group.id === groups[0].id);
+check("the channel list marks the caller's membership",
+  joinedRow?.isMember === true && joinedRow?.myRole === "member", JSON.stringify(joinedRow));
+const rosterRead = (await q(`select public.app_community_roster($1::int) as r`, [groups[0].id]))[0].r;
+check("the roster returns the member with their profile",
+  rosterRead.success === true && rosterRead.members.some((row) => row.userId === memberProfile.id && row.username === "elena_tech"),
+  JSON.stringify(rosterRead).slice(0, 160));
+check("the roster reports the caller's role and moderation rights",
+  rosterRead.isMember === true && rosterRead.myRole === "member" && rosterRead.canModerate === false);
+
+// Page reads must not depend on the RLS tables being directly readable, and the
+// history function must agree with RLS about who may read a channel.
+check("channel history loads for a member",
+  (await q(`select public.app_chat_messages($1::int) as r`, [groups[0].id]))[0].r.messages.length >= 1);
+
+// A channel someone else created, which this member has not joined: the page
+// must show the channel but withhold its history. RLS on chat_messages says the
+// same thing; the function is what the page actually reads.
+await asUser(ADMIN);
+const adminChannel = await rpc("chat_create_group", { name: "Admin Only Lab" });
+await asUser(MEMBER);
+const outsider = (await q(`select public.app_chat_messages($1::int) as r`, [adminChannel.group.id]))[0].r;
+check("channel history is withheld from non-members",
+  outsider.isMember === false && outsider.messages.length === 0, JSON.stringify(outsider).slice(0, 120));
+await expectError("members cannot change roles in channels they do not moderate", () =>
+  rpc("community_set_role", { groupId: adminChannel.group.id, userId: adminProfile.id, role: "member" }), "forbidden");
+
+// The creator — not just an admin — moderates the channel they created.
+await rpc("community_join", { groupId: created.group.id });
+const moderated = await rpc("community_set_role", {
+  groupId: created.group.id, userId: adminProfile.id, role: "moderator",
+});
+check("the channel creator can change roles", moderated.success === true, JSON.stringify(moderated.error));
+
 console.log("\nSocial graph, ideas and referrals");
 const follow = await rpc("toggle_follow", { profileId: adminProfile.id });
 check("follow toggles on", follow.isFollowing === true);
@@ -281,8 +346,53 @@ const live = await rpc("live_start", { title: "Community AMA", description: "Ask
 check("live room started", live.success === true);
 const joined = await rpc("live_join", { roomId: live.room.id });
 check("room join works", joined.success === true);
-const ended = await rpc("live_end", { roomId: live.room.id });
-check("host can end the room", ended.success === true);
+
+// Public accessibility: the "Live now" list must be readable without a session
+// (the browser calls `app_live_rooms`, not the RLS tables).
+await anon();
+const publicList = await q(`select * from public.app_live_rooms()`);
+check("anonymous visitors can see the live room", publicList.length === 1 && publicList[0].id === live.room.id,
+  JSON.stringify(publicList));
+check("the public listing carries the host card and viewer count",
+  publicList[0]?.host_username === "admin_maya" && Number(publicList[0]?.viewer_count) >= 1,
+  JSON.stringify(publicList[0]));
+check("the public listing does not leak participant identities",
+  !Object.keys(publicList[0] ?? {}).some((key) => key.includes("user_id") && key !== "host_id"),
+  Object.keys(publicList[0] ?? {}).join(","));
+
+await asUser(ADMIN);
+check("heartbeat keeps the room on air", (await liveRpc("live_heartbeat", { roomId: live.room.id })).success === true);
+await sql(`update public.live_rooms set heartbeat_at = now() - interval '10 minutes' where id = ${live.room.id}`);
+await anon();
+check("a room that stopped heartbeating is retired from the listing",
+  (await q(`select * from public.app_live_rooms()`)).length === 0);
+await asUser(ADMIN);
+await expectError("a retired room can no longer be joined", () => rpc("live_join", { roomId: live.room.id }), "room_not_found");
+
+// A host that starts again retires its previous room, so no ghost stays listed.
+const first = await rpc("live_start", { title: "First room", mode: "video" });
+const second = await rpc("live_start", { title: "Second room", mode: "video" });
+await anon();
+const afterRestart = await q(`select id from public.app_live_rooms()`);
+check("starting a new room closes the host's previous one",
+  afterRestart.length === 1 && afterRestart[0].id === second.room.id, JSON.stringify(afterRestart));
+
+await asUser(MEMBER);
+const memberJoined = await rpc("live_join", { roomId: second.room.id });
+check("a member can join the broadcast", memberJoined.success === true);
+check("leaving removes the participant", (await liveRpc("live_leave", { roomId: second.room.id })).success === true);
+const remaining = await q(`select count(*)::int c from public.live_room_participants where room_id = ${second.room.id} and user_id = ${memberProfile.id}`);
+check("viewer count drops after leaving", remaining[0].c === 0);
+await expectError("a member cannot end someone else's room", () => liveRpc("live_end", { roomId: second.room.id }), "forbidden");
+await expectError("a member cannot heartbeat someone else's room", () => liveRpc("live_heartbeat", { roomId: second.room.id }), "forbidden");
+
+await asUser(ADMIN);
+check("host can end the room", (await liveRpc("live_end", { roomId: second.room.id })).success === true);
+await anon();
+check("an ended room disappears from the public listing", (await q(`select * from public.app_live_rooms()`)).length === 0);
+await expectError("the liveness function refuses anonymous callers", async () => {
+  await q(`select public.app_live_rpc('live_end', '{"roomId":1}'::jsonb)`);
+}, "not_signed_in");
 
 console.log("\nHealth of generated activity");
 const logs = await q(`select activity_type, count(*)::int c from public.activity_logs group by 1 order by 1`);

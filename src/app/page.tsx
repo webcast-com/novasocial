@@ -297,7 +297,10 @@ export default function Home() {
               exit={{ opacity: 0, y: -8 }}
               transition={{ duration: 0.35, ease: [0.16,1,0.3,1] as any }}
             >
-              {/* Quick live stats strip */}
+              {/* Quick live stats strip — admin only. Members keep "Your Points"
+                  (which also lives in the header); the platform-wide counts and
+                  the realtime status are operator information. */}
+              {currentUser?.role === "admin" && (
               <motion.div variants={stagger} initial="hidden" animate="visible" className="grid grid-cols-2 sm:grid-cols-4 gap-3 mb-8">
                 {[
                   { label: "Active Members", value: allUsers.length, icon: Users, color: "from-indigo-500/20 to-indigo-600/10", border: "border-indigo-500/30", iconColor: "text-indigo-400" },
@@ -311,6 +314,7 @@ export default function Home() {
                   </motion.div>
                 ))}
               </motion.div>
+              )}
 
               {activeTab === "stream" && <CommunityStream currentUser={currentUser} posts={posts} onRefreshPosts={fetchPosts} onReward={handleReward} onShowToast={(msg, pts, err) => addToast(msg, pts, err)} />}
               {activeTab === "reels" && <ReelsFeed currentUser={currentUser} onOpenFeed={() => setActiveTab("stream")} onShowToast={(msg, pts, err) => addToast(msg, pts, err)} />}
