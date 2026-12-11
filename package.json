@@ -8,7 +8,8 @@
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
     "test:sql": "node scripts/test-supabase-sql.mjs",
-    "test:e2e": "node scripts/e2e-client-layer.mjs"
+    "test:e2e": "node scripts/e2e-client-layer.mjs",
+    "test:realtime": "node scripts/test-realtime-subscription.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
