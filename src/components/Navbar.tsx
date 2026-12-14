@@ -1,6 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
+import Link from "next/link";
+import { usePathname } from "next/navigation";
 import { User } from "@/types";
 import { motion, AnimatePresence } from "framer-motion";
 import { Zap, Shield, UserCircle2, LogOut, ChevronDown, Copy, Check, LogIn } from "lucide-react";
@@ -9,24 +11,27 @@ import NotificationBell from "@/components/NotificationBell";
 interface Props {
   currentUser: User | null;
   onLogout: () => void;
-  activeTab: string;
-  setActiveTab: (tab: string) => void;
   onShowToast: (msg: string, pts?: number, err?: boolean) => void;
   notificationSignal?: number;
   isLive?: boolean;
 }
 
+// Every tab is now a real route. `href` is what the link points at; the
+// active state is derived from the current pathname instead of a tab state.
+const hrefFor = (id: string) => (id === "stream" ? "/" : `/${id}/`);
+
 export default function Navbar({
   currentUser,
   onLogout,
-  activeTab,
-  setActiveTab,
   onShowToast,
   notificationSignal = 0,
   isLive = false,
 }: Props) {
   const [showUserMenu, setShowUserMenu] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
+  const pathname = usePathname();
+  // Normalise `/reels` and `/reels/` so the highlight matches either form.
+  const currentPath = (pathname || "/").replace(/\/+$/, "") || "/";
 
   const navItems = [
     { id: "stream", label: "Feed", fullLabel: "Community Feed", icon: "💬" },
@@ -68,9 +73,8 @@ export default function Navbar({
             initial={{ opacity: 0, x: -12 }}
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.5, ease: [0.16,1,0.3,1] as any }}
-            className="flex items-center gap-3 cursor-pointer group"
-            onClick={() => setActiveTab("stream")}
           >
+            <Link href="/" className="flex items-center gap-3 cursor-pointer group">
             <motion.div
               whileHover={{ scale: 1.05, rotate: 2 }}
               whileTap={{ scale: 0.97 }}
@@ -100,6 +104,7 @@ export default function Navbar({
                 Posts • Reactions • Quests • DMs • Real-time
               </p>
             </div>
+            </Link>
           </motion.div>
 
           <motion.div
@@ -111,22 +116,22 @@ export default function Navbar({
             {currentUser ? (
               <>
                 <NotificationBell userId={currentUser.id} realtimeSignal={notificationSignal} />
-                <a
+                <Link
                   href="/profile/"
                   className="hidden sm:flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition-all"
                 >
                   <UserCircle2 className="w-4 h-4 text-indigo-400" />
                   <span>My Profile</span>
-                </a>
+                </Link>
               </>
             ) : (
-              <button
-                onClick={() => setActiveTab("auth")}
+              <Link
+                href="/auth/"
                 className="flex items-center gap-1.5 px-3 py-2 rounded-full bg-slate-800/80 hover:bg-slate-800 border border-slate-700/80 text-slate-200 text-xs font-bold transition-all"
               >
                 <LogIn className="w-4 h-4 text-indigo-400" />
                 <span>Sign In</span>
-              </button>
+              </Link>
             )}
 
             {currentUser && (
@@ -196,13 +201,13 @@ export default function Navbar({
                         </div>
                       </button>
 
-                      <a
+                      <Link
                         href="/profile/"
                         className="w-full flex items-center gap-2.5 px-2.5 py-2.5 rounded-xl hover:bg-slate-800/80 text-left transition-all"
                       >
                         <UserCircle2 className="w-4 h-4 text-indigo-400" />
                         <div className="text-xs font-bold text-slate-200">Edit profile</div>
-                      </a>
+                      </Link>
 
                       <button
                         onClick={() => { setShowUserMenu(false); onLogout(); }}
@@ -224,11 +229,12 @@ export default function Navbar({
         <div className="max-w-7xl mx-auto px-2 sm:px-6 lg:px-8">
           <div className="flex items-center gap-1 sm:gap-1.5 h-[52px] overflow-x-auto no-scrollbar">
             {navItems.map((item) => {
-              const isActive = activeTab === item.id;
+              const href = hrefFor(item.id);
+              const isActive = currentPath === (href.replace(/\/+$/, "") || "/");
               return (
-                <button
+                <Link
                   key={item.id}
-                  onClick={() => setActiveTab(item.id)}
+                  href={href}
                   title={item.fullLabel}
                   className="relative flex items-center gap-2 px-3.5 py-2 rounded-xl text-[13px] font-bold whitespace-nowrap transition-all"
                 >
@@ -247,7 +253,7 @@ export default function Navbar({
                       </span>
                     )}
                   </span>
-                </button>
+                </Link>
               );
             })}
           </div>
