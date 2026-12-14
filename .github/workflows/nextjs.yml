@@ -77,6 +77,12 @@ jobs:
       - name: Install dependencies
         run: ${{ steps.detect-package-manager.outputs.manager }} ${{ steps.detect-package-manager.outputs.command }}
       - name: Build with Next.js
+        # Optional: royalty-free stock clips for VibeReels. Unset repository
+        # variables arrive as "", which the client reads as "not configured" —
+        # so leaving them out simply hides the stock library.
+        env:
+          NEXT_PUBLIC_PEXELS_API_KEY: ${{ vars.NEXT_PUBLIC_PEXELS_API_KEY }}
+          NEXT_PUBLIC_PIXABAY_API_KEY: ${{ vars.NEXT_PUBLIC_PIXABAY_API_KEY }}
         run: ${{ steps.detect-package-manager.outputs.runner }} next build
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3

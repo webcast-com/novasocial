@@ -51,6 +51,13 @@ publishable key are baked into `src/lib/supabase/config.ts` as build-time
 defaults. Set `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 as repository variables only if you want to override them for the deployed site.
 
+**Stock clip library (optional).** The VibeReels "Stock clips" browser needs a
+free Pexels and/or Pixabay key. Add `NEXT_PUBLIC_PEXELS_API_KEY` and/or
+`NEXT_PUBLIC_PIXABAY_API_KEY` as repository **variables** (Settings → Secrets and
+variables → Actions → Variables); the workflow forwards them into `next build`,
+so they only take effect after a rebuild. They are inlined in the client bundle —
+read the note in `README.md` before using anything other than a free stock key.
+
 **`basePath`**: `next.pages.config.ts` sets `/novasocial` when
 `GITHUB_REPOSITORY` is `webcast-com/novasocial`, so the project page keeps
 working, and no prefix on the custom domain (custom domains are served from the

@@ -21,6 +21,7 @@ This release extends VibePulse into a device-first creator and community platfor
 
 - **Device media upload** for JPG/PNG/WebP/GIF images and MP4/WebM/MOV videos — no pasted URLs required. Files go to the public `uploads` Storage bucket under the uploader's identity folder.
 - **VibeReels** gives member-uploaded vertical videos their own immersive feed, with reactions, saves, and native sharing.
+- **Stock clip library** lets a member publish a royalty-free video from **Pexels** or **Pixabay** when they have nothing to upload. The picker searches (debounced, 30-minute cache), previews, and publishes the clip as an ordinary video post — so points, reactions, saves, and shares work unchanged, and the creator credit is written into the post body. Set `NEXT_PUBLIC_PEXELS_API_KEY` and/or `NEXT_PUBLIC_PIXABAY_API_KEY` to switch it on; with neither set the feature is simply hidden.
 - **Private Messages** provide authenticated one-to-one conversations. Only the two conversation participants can read or send messages.
 - **Live video and audio rooms** use browser WebRTC with Supabase broadcast-channel signaling for small community broadcasts. A TURN service should be configured alongside the included STUN server for production NAT reliability.
 - **Community rosters** show members and moderators; channel owners, moderators, and admins can promote or demote member moderators. Community chat now requires membership.
@@ -98,11 +99,23 @@ editor (`supabase db push`). The migrations are written to be idempotent.
 NEXT_PUBLIC_SUPABASE_URL=https://skppxomyemerpftfrhdi.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
 NEXT_PUBLIC_SITE_URL=https://nova.hyper.co.ke
+
+# optional — switches on the VibeReels stock clip library
+NEXT_PUBLIC_PEXELS_API_KEY=…
+NEXT_PUBLIC_PIXABAY_API_KEY=…
 ```
 
 Both `NEXT_PUBLIC_*` values are browser-safe and are also baked into
 `src/lib/supabase/config.ts` as build-time defaults, so a fork can build without
 any environment at all.
+
+The two stock keys are also build-time and therefore visible in the browser
+bundle. That is acceptable for free, quota-limited stock API keys (rotate them in
+the provider dashboard if abused) and it is why the feature is *optional*: with
+neither key set, VibeReels still works and the stock browser never appears. If
+this ever needs a secret, move the call into a Supabase Edge Function
+(`supabase/functions/`) and proxy `searchStockVideos` through it — the picker
+only talks to `src/lib/stock/videos.ts`, so nothing else changes.
 
 ### Useful scripts
 
@@ -113,6 +126,7 @@ any environment at all.
 | `npm run start` | Serve the built `out/` locally (`npx serve out`) |
 | `npm run typecheck` / `lint` | Static checks |
 | `node scripts/test-supabase-sql.mjs` | 48-check SQL suite (PGlite: schema, RLS, RPCs, signup) |
+| `npm run test:stock` | 22-check offline suite for the stock clip library (mapping, paging, cache, errors) |
 | `node scripts/e2e-client-layer.mjs` | End-to-end test of the real browser data layer against those migrations |
 
 `scripts/e2e-client-layer.mjs` bundles `src/lib/client/api.ts` for a browser-like
