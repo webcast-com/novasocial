@@ -12,6 +12,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
+import { buildSitemapData, buildVideoSitemap } from "./generate-eporner-video-sitemap.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const specPath = path.join(root, "scripts/eporner-api-v2.openapi.json");
@@ -22,6 +23,7 @@ const pagePath = path.join(root, "src/app/(app)/discover/page.tsx");
 const viewPath = path.join(root, "src/app/(app)/discover/view.tsx");
 const detailPagePath = path.join(root, "src/app/(app)/discover/video/page.tsx");
 const detailComponentPath = path.join(root, "src/components/EpornerVideoDetail.tsx");
+const savedVideosPath = path.join(root, "src/lib/eporner/saved-videos.ts");
 
 let failures = 0;
 const check = (label, ok, detail = "") => {
@@ -78,10 +80,14 @@ for (const schemaName of Object.keys(spec.components?.schemas ?? {})) {
   check(`schema ${schemaName} has a TS type`, types.includes(schemaName));
 }
 
-// 4. UI wiring: route, age gate, nav, noindex.
+// 4. UI wiring: route, age gate, SEO metadata, nav.
 const browser = readFileSync(browserPath, "utf8");
 check("EpornerBrowser calls searchVideos()", browser.includes("searchVideos("));
 check("EpornerBrowser calls listCategories()", browser.includes("listCategories("));
+check("Discover video grid uses two columns on mobile", browser.includes("grid-cols-2 gap-3 sm:gap-4"));
+check("EpornerBrowser ignores stale search responses", browser.includes("requestId !== requestIdRef.current"));
+check("EpornerBrowser preserves results after refresh errors", browser.includes("Keep the last good results visible") && !browser.includes("setVideos([])"));
+check("EpornerBrowser restores recent results from session cache", browser.includes("sessionStorage") && browser.includes("RESULTS_CACHE_MAX_AGE_MS"));
 check("EpornerBrowser has an 18+ age gate", browser.includes("18+") && browser.includes("AGE_KEY"));
 check("EpornerBrowser links Eporner terms", browser.includes("EPORNER_TERMS_URL"));
 check("video cards link to detail pages", browser.includes("/discover/video/?id="));
@@ -90,17 +96,55 @@ check("video detail component loads videos by ID", existsSync(detailComponentPat
 const detailComponent = existsSync(detailComponentPath) ? readFileSync(detailComponentPath, "utf8") : "";
 check("video categories link to filtered Discover results", detailComponent.includes("/discover/?q=") && browser.includes('params.get("q")'));
 check("video detail loads related videos by category", detailComponent.includes("searchVideos({") && detailComponent.includes("category.name"));
-check("video detail route is noindex", existsSync(detailPagePath) && readFileSync(detailPagePath, "utf8").includes("index: false"));
-check("/discover page exists", existsSync(pagePath));
-check("/discover view exists", existsSync(viewPath));
+check("video detail exposes VideoObject structured data", detailComponent.includes("VideoObject") && detailComponent.includes("application/ld+json"));
+check("video details load before player consent", detailComponent.includes("Fetch public video metadata") && detailComponent.includes("age-gated"));
+check("video detail route is indexable", existsSync(detailPagePath) && readFileSync(detailPagePath, "utf8").includes("index: true"));
+check("Discover category links are crawlable", browser.includes("href={categoryHref(category.name)}"));
+check("Discover includes searchable full category picker", browser.includes("Browse categories") && browser.includes("categorySearch") && browser.includes("categories.length"));
+check("category landing shows a result count and shareable URL", browser.includes("totalCount.toLocaleString()") && browser.includes("copyCategoryUrl"));
+check("Load more appends and deduplicates results", browser.includes("Load more videos") && browser.includes("append || preserveCachedPages") && browser.includes("new Map([...videosRef.current, ...result.videos]"));
+check("Discover return state stores category, sort, and scroll in URL/session state", browser.includes("DISCOVER_RETURN_KEY") && browser.includes("scrollY") && browser.includes("params.set(\"order\", nextOrder)"));
+check("saved videos use browser localStorage with a device-storage notice", existsSync(savedVideosPath) && readFileSync(savedVideosPath, "utf8").includes("window.localStorage") && browser.includes("stored on this device only"));
+check("manual Play next is offered without autoplay", detailComponent.includes("Play next") && !detailComponent.includes("setTimeout(() =>"));
+check("thumbnail rendering remains age-gated", browser.includes("ageConfirmed && video.default_thumb") && detailComponent.includes("ageConfirmed && related.default_thumb"));
+check("Discover page exists", existsSync(pagePath));
+check("Discover view exists", existsSync(viewPath));
 const page = readFileSync(pagePath, "utf8");
-check("/discover is noindex", page.includes("index: false"));
+check("Discover page is indexable", page.includes("index: true"));
+check("Discover metadata is updated for category queries", browser.includes('meta[name="description"]') && browser.includes("category} Videos"));
 const navbar = readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8");
 check("Navbar links to /discover", navbar.includes('"discover"'));
 const robots = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
-check("robots.txt disallows /discover/", robots.includes("/discover/"));
+check("robots.txt allows Discover crawling", !robots.includes('disallow: "/discover/"'));
 const sitemap = readFileSync(path.join(root, "src/app/sitemap.ts"), "utf8");
-check("/discover is NOT in the sitemap", !sitemap.includes("discover"));
+check("Discover is included in the sitemap", sitemap.includes('path: "discover"'));
+const generatorPath = path.join(root, "scripts/generate-eporner-video-sitemap.mjs");
+check("video sitemap generator exists", existsSync(generatorPath));
+const videoSitemap = buildVideoSitemap({
+  siteUrl: "https://nova.hyper.co.ke",
+  videos: [{
+    id: "AbCdEf12345",
+    title: "A <title> & \"quote\"",
+    embed: "https://www.eporner.com/embed/AbCdEf12345",
+    url: "https://www.eporner.com/video-AbCdEf12345/example/",
+    default_thumb: { src: "https://img.example/thumb.jpg?x=1&y=2" },
+    keywords: "sample, catalog",
+    length_sec: 95,
+    categories: [{ id: 7, name: "Sample & category" }],
+  }],
+});
+check("video sitemap includes escaped video metadata", videoSitemap.includes("A &lt;title&gt; &amp; &quot;quote&quot;") && videoSitemap.includes("Sample &amp; category"));
+check("video sitemap includes a canonical detail URL", videoSitemap.includes("https://nova.hyper.co.ke/discover/video/?id=AbCdEf12345"));
+const categorySitemapData = buildSitemapData({
+  siteUrl: "https://nova.hyper.co.ke",
+  categories: [{ name: "Sample & category" }],
+  videos: [],
+});
+check("video sitemap build data includes category search URLs", categorySitemapData.categoryUrls[0]?.url === "https://nova.hyper.co.ke/discover/?q=Sample%20%26%20category");
+const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
+check("sitemap generator runs automatically before build", packageJson.scripts.prebuild?.includes("generate-eporner-video-sitemap"));
+const robotsContent = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
+check("robots.txt advertises the video sitemap", robotsContent.includes("/video-sitemap.xml"));
 
 // 5. Optional live smoke test.
 if (process.argv.includes("--live")) {

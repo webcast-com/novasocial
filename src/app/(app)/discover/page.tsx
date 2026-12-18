@@ -5,8 +5,8 @@ export const metadata: Metadata = {
   title: "Discover (18+)",
   description: "External adult videos via the Eporner API v2. Adults only.",
   alternates: { canonical: "/discover" },
-  // Adult external content: keep it out of search indexes and the sitemap.
-  robots: { index: false, follow: false },
+  robots: { index: true, follow: true },
+  other: { rating: "RTA-5042-1996-1400-1577-RTA" },
 };
 
 export default function DiscoverPage() {

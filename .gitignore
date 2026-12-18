@@ -25,6 +25,9 @@ public/uploads/
 # e2e harness scratch bundle
 .e2e/
 
+# Build-time external video sitemap snapshot
+.generated/
+
 # misc
 .DS_Store
 *.log
