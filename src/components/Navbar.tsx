@@ -50,6 +50,9 @@ export default function Navbar({
       ? [{ id: "rules", label: "Admin", fullLabel: "Rule Engine", icon: "⚙️" }]
       : []),
     { id: "analytics", label: "Insights", fullLabel: "Platform Stats", icon: "📊" },
+    // External adult videos (Eporner API v2) — age-gated inside the page,
+    // kept out of the sitemap and search indexes (see discover/page.tsx).
+    { id: "discover", label: "Discover", fullLabel: "Discover — External Videos (18+)", icon: "🔞", badge: "18+" },
   ];
 
   const handleCopyReferral = async () => {
