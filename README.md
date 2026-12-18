@@ -35,6 +35,15 @@ The community feed now behaves more like a complete social product:
 - Use platform-native sharing intents for **WhatsApp, Telegram, X, LinkedIn, Facebook, email**, device share sheets, or a direct-copy link.
 - Shares remain an earned activity through the existing capped `post_shared` rule; follows and saves deliberately earn no points, preventing social-graph farming.
 
+## Discover (18+): external videos via the Eporner API v2
+
+The OpenAPI spec `scripts/eporner-api-v2.openapi.json` (Eporner API 2.1.0) is wired to the site as a separate, age-gated **Discover** page (`/discover`, navbar tab 🔞):
+
+- **Typed client** — `src/lib/eporner/client.ts` implements every operation in the spec (`searchVideos`, `getVideo`, `listRemovedVideos`, `getVideoStatus`, `listCategories`, `listPornstars`, `getOembed`) with types in `src/lib/eporner/types.ts` mirroring the spec schemas 1:1. All methods are read-only GETs, no key required; the browser calls `NEXT_PUBLIC_EPORNER_API_BASE` (default `https://www.eporner.com/api/v2`) directly since the site is a static export.
+- **Age gate** — nothing is fetched or rendered until the visitor confirms they are 18+ (stored only in that browser's `localStorage`). The page is `noindex`, disallowed in `robots.txt`, and deliberately absent from the sitemap.
+- **Segregated by design** — external videos never enter the community feed, Reels, chat, Supabase, or the points economy. Playback uses the API's `embed` iframe URL; each video opens an internal detail page with a link to its source page. Terms: <https://www.eporner.com/api/v2/#terms>.
+- **Verified offline** — `npm run test:eporner` checks the spec file, every operation/schema mapping, the age gate, nav link, and robots/sitemap handling without network access (`--live` adds a real API smoke test).
+
 ---
 
 ## Quick start
@@ -98,6 +107,7 @@ editor (`supabase db push`). The migrations are written to be idempotent.
 NEXT_PUBLIC_SUPABASE_URL=https://skppxomyemerpftfrhdi.supabase.co
 NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY=sb_publishable_…
 NEXT_PUBLIC_SITE_URL=https://nova.hyper.co.ke
+NEXT_PUBLIC_EPORNER_API_BASE=https://www.eporner.com/api/v2
 ```
 
 Both `NEXT_PUBLIC_*` values are browser-safe and are also baked into
@@ -114,6 +124,7 @@ any environment at all.
 | `npm run typecheck` / `lint` | Static checks |
 | `node scripts/test-supabase-sql.mjs` | 48-check SQL suite (PGlite: schema, RLS, RPCs, signup) |
 | `node scripts/e2e-client-layer.mjs` | End-to-end test of the real browser data layer against those migrations |
+| `npm run test:eporner` | Offline wiring check: Eporner OpenAPI spec ↔ typed client ↔ `/discover` UI (add `--live` to also hit the real API) |
 
 `scripts/e2e-client-layer.mjs` bundles `src/lib/client/api.ts` for a browser-like
 runtime, serves a Supabase-compatible HTTP surface (GoTrue + PostgREST) backed by

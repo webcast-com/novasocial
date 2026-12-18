@@ -68,6 +68,9 @@ export const metadata: Metadata = {
   metadataBase: new URL(
     process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke"
   ),
+  verification: {
+    google: "0_cko3izuhuWqNHJ2touhJTuXeoA2Kuxtbe4A8vXIwc",
+  },
   // No global `alternates.canonical` — with real pages every route declares
   // its own canonical (see each `page.tsx`); a root-level `canonical: "/"`
   // would tell search engines every page is a duplicate of the homepage.
