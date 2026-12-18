@@ -175,7 +175,7 @@ function JoinContent() {
 
 export default function JoinPage() {
   return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">Loading invitation...</div>}>
+    <Suspense fallback={<div className="min-h-screen bg-slate-950 text-slate-400 flex flex-col items-center justify-center gap-3"><h1 className="text-2xl font-black text-white">Join the VibePulse community</h1><p>Loading invitation...</p></div>}>
       <JoinContent />
     </Suspense>
   );

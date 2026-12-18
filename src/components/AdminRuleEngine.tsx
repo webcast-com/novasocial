@@ -115,9 +115,9 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
             <Shield className="w-4 h-4 stroke-[2.5]" />
             <span>Platform Admin Control Sandbox</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Activity Point Rule Engine
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             Configure exactly how many loyalty points are distributed for each community interaction. Try modifying referral bounties or engagement incentives to see them take effect instantly across the VibePulse ecosystem!
           </p>

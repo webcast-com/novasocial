@@ -118,9 +118,9 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
           <div className="flex items-center gap-2 text-xs font-black text-amber-400 uppercase tracking-wider mb-2">
             <History className="w-4 h-4" /> Comprehensive Activity Ledger & Audit Feed
           </div>
-          <h2 className="text-3xl font-black text-white tracking-tight">
+          <h1 className="text-3xl font-black text-white tracking-tight">
             Activity Timeline & Points Log
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             Real-time feed of every point awarded or redeemed across VibePulse. Monitor community engagement dynamics or filter by specific member profiles!
           </p>

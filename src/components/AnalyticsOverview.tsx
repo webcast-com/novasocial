@@ -67,9 +67,9 @@ export default function AnalyticsOverview() {
           <div className="flex items-center gap-2 text-xs font-black text-indigo-400 uppercase tracking-wider mb-2">
             <TrendingUp className="w-4 h-4" /> Comprehensive Ecosystem Metrics
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Platform Activity Analytics
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed max-w-2xl">
             Live summary of total loyalty points distributed, social shares, friend referrals converted, and engagement metrics generated across all community personas.
           </p>

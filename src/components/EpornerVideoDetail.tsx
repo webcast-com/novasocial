@@ -4,11 +4,18 @@ import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { ArrowLeft, BadgeCheck, Bookmark, BookmarkCheck, CalendarDays, Clock, ExternalLink, Eye, Film, Fingerprint, Loader2, Play, ShieldAlert, Star } from "lucide-react";
 import GlassCard from "@/components/ui/GlassCard";
-import { AGE_KEY } from "@/lib/eporner/constants";
+import { AGE_CONFIRM_EVENT, AGE_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
 import { getSavedVideos, toggleSavedVideo } from "@/lib/eporner/saved-videos";
 import { EPORNER_TERMS_URL, EpornerError, formatViews, getVideo, searchVideos } from "@/lib/eporner/client";
-import type { EpornerVideo } from "@/lib/eporner/types";
+import type { EpornerPornstarRef, EpornerVideo } from "@/lib/eporner/types";
+import { brandedSeoTitle } from "@/lib/seo/metadata";
+import { updateLanguageAlternates } from "@/lib/seo/client-metadata";
+
+function performerProfileHref(performer: EpornerPornstarRef): string {
+  const params = new URLSearchParams({ id: String(performer.id), name: performer.name, source: performer.url });
+  return `/discover/pornstars/profile/?${params.toString()}`;
+}
 
 export default function EpornerVideoDetail() {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
@@ -37,7 +44,9 @@ export default function EpornerVideoDetail() {
     if (requestedReturn) {
       try {
         const parsedReturn = new URL(requestedReturn, window.location.origin);
-        if (parsedReturn.origin === window.location.origin && parsedReturn.pathname === "/discover/") {
+        const allowedReturnPath = ["/discover/", "/discover/pornstars/", "/discover/pornstars/profile/"].includes(parsedReturn.pathname)
+          || parsedReturn.pathname.startsWith("/discover/category/");
+        if (parsedReturn.origin === window.location.origin && allowedReturnPath) {
           setReturnTo(`${parsedReturn.pathname}${parsedReturn.search}`);
         }
       } catch {
@@ -106,14 +115,19 @@ export default function EpornerVideoDetail() {
     const previousOgTitle = ogTitleTag?.content;
     const ogDescriptionTag = document.querySelector<HTMLMetaElement>('meta[property="og:description"]');
     const previousOgDescription = ogDescriptionTag?.content;
+    const ogUrlTag = document.querySelector<HTMLMetaElement>('meta[property="og:url"]');
+    const previousOgUrl = ogUrlTag?.content;
 
-    document.title = `${video.title} (18+) | VibePulse Discover`;
+    document.title = brandedSeoTitle(`${video.title} adult video details and performers (18+)`, "VibePulse", "Adult Video Details and Related Performers | VibePulse");
+    const restoreLanguageAlternates = updateLanguageAlternates(canonicalUrl);
     if (descriptionTag) descriptionTag.content = description;
     if (canonicalTag) canonicalTag.href = canonicalUrl;
     if (ogTitleTag) ogTitleTag.content = document.title;
     if (ogDescriptionTag) ogDescriptionTag.content = description;
+    if (ogUrlTag) ogUrlTag.content = canonicalUrl;
 
-    const thumbnail = video.default_thumb?.src ?? video.thumbs?.[0]?.src;
+    // Keep real preview files behind age confirmation, including crawler-facing video metadata.
+    const thumbnail = `${window.location.origin}/discover-preview-gated.svg`;
     const structuredData = document.createElement("script");
     structuredData.type = "application/ld+json";
     structuredData.dataset.videoSeo = "true";
@@ -144,6 +158,8 @@ export default function EpornerVideoDetail() {
       if (canonicalTag && previousCanonical) canonicalTag.href = previousCanonical;
       if (ogTitleTag && previousOgTitle) ogTitleTag.content = previousOgTitle;
       if (ogDescriptionTag && previousOgDescription) ogDescriptionTag.content = previousOgDescription;
+      if (ogUrlTag && previousOgUrl) ogUrlTag.content = previousOgUrl;
+      restoreLanguageAlternates();
       structuredData.remove();
     };
   }, [video]);
@@ -160,13 +176,18 @@ export default function EpornerVideoDetail() {
       // Continue for this session if browser storage is unavailable.
     }
     setAgeConfirmed(true);
+    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
   };
 
   return (
     <div className="w-full space-y-5">
-      <Link href={returnTo ?? (video?.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/")} className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-        <ArrowLeft className="h-4 w-4" /> Back to Discover
-      </Link>
+      <nav aria-label="Discover navigation" className="flex flex-wrap items-center justify-between gap-3">
+        <Link href={returnTo ?? (video?.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/")} className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+          <ArrowLeft className="h-4 w-4" /> Back to Discover
+        </Link>
+        <Link href="/discover/pornstars/" className="inline-flex items-center gap-2 rounded-lg border border-indigo-400/20 bg-indigo-500/10 px-3 py-2 text-xs font-bold text-indigo-100 transition hover:border-indigo-400/50 hover:bg-indigo-500/20">Browse performer profiles</Link>
+      </nav>
+      <h1 className="text-2xl font-black leading-tight text-white sm:text-3xl">{error ? "Video unavailable (18+)" : video?.title ?? "Adult video details (18+)"}</h1>
 
       {!ageConfirmed && (
         <GlassCard hover={false} className="flex flex-col gap-3 border border-rose-500/20 p-4 sm:flex-row sm:items-center sm:justify-between">
@@ -190,13 +211,23 @@ export default function EpornerVideoDetail() {
       ) : error ? (
         <GlassCard hover={false} className="border border-rose-500/20 p-8 text-center sm:p-12">
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-300"><Film className="h-7 w-7" /></div>
-          <h1 className="mt-4 text-xl font-black text-white">Video unavailable</h1>
+          <h2 className="mt-4 text-xl font-black text-white">Video unavailable</h2>
           <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-400">{videoId ? error : "This video link is missing a valid video ID."}</p>
           {videoId && <button onClick={() => void loadVideo()} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-500">Try again</button>}
           <div><Link href="/discover/" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-indigo-300 hover:text-indigo-200"><ArrowLeft className="h-4 w-4" /> Browse videos</Link></div>
         </GlassCard>
       ) : video ? (
         <>
+          {video.pornstars && video.pornstars.length > 0 && (
+            <nav aria-label="Featured performer profiles" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/40 px-4 py-3">
+              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Performers</span>
+              {video.pornstars.slice(0, 8).map((performer) => (
+                <Link key={performer.id} href={performerProfileHref(performer)} className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-100 transition hover:border-indigo-400/50 hover:bg-indigo-500/20">
+                  {performer.name}
+                </Link>
+              ))}
+            </nav>
+          )}
           {video.categories && video.categories.length > 0 && (
             <nav aria-label="Video categories" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/40 px-4 py-3">
               <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Categories</span>
@@ -248,7 +279,6 @@ export default function EpornerVideoDetail() {
           <section className="space-y-3" aria-label="Video details">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">External video · 18+</p>
-              <h1 className="mt-1.5 break-words text-xl font-black leading-tight text-white sm:text-2xl">{video.title}</h1>
             </div>
 
             <div className="flex flex-col gap-3 rounded-2xl border border-slate-700/80 bg-slate-900/55 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">

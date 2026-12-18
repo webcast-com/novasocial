@@ -88,9 +88,9 @@ export default function Navbar({
             </motion.div>
             <div className="min-w-0">
               <div className="flex items-center gap-2">
-                <h1 className="font-black text-[17px] sm:text-[20px] tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
+                <span className="font-black text-[17px] sm:text-[20px] tracking-tight bg-gradient-to-r from-white via-slate-100 to-slate-400 bg-clip-text text-transparent">
                   VibePulse
-                </h1>
+                </span>
                 <span className="hidden lg:inline-flex px-2 py-0.5 rounded-full text-[10px] font-bold uppercase tracking-wider bg-indigo-500/15 text-indigo-300 border border-indigo-500/30">
                   Realtime Engine
                 </span>

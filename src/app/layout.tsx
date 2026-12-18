@@ -1,6 +1,31 @@
 import type { Metadata, Viewport } from "next";
 import type { ReactNode } from "react";
 import "./globals.css";
+import { getSiteUrl, serializeJsonLd, SITE_NAME } from "@/lib/seo/jsonld";
+import { languageAlternates } from "@/lib/seo/metadata";
+
+const siteUrl = getSiteUrl();
+const siteIdentityJsonLd = serializeJsonLd({
+  "@context": "https://schema.org",
+  "@graph": [
+    {
+      "@type": "Organization",
+      "@id": `${siteUrl}/#organization`,
+      name: SITE_NAME,
+      url: siteUrl,
+      description: "VibePulse is a community and loyalty platform with curated creator and community content.",
+    },
+    {
+      "@type": "WebSite",
+      "@id": `${siteUrl}/#website`,
+      url: siteUrl,
+      name: SITE_NAME,
+      description: "VibePulse community, loyalty, and curated video discovery platform.",
+      inLanguage: "en",
+      publisher: { "@id": `${siteUrl}/#organization` },
+    },
+  ],
+});
 
 export const viewport: Viewport = {
   width: "device-width",
@@ -14,8 +39,9 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   applicationName: "VibePulse",
+  alternates: { languages: languageAlternates("/") },
   title: {
-    default: "VibePulse — Gamified Activity & Loyalty Engine",
+    default: "Community Activity Feed and Rewards Platform | VibePulse",
     template: "%s | VibePulse",
   },
   description:
@@ -88,6 +114,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
   return (
     <html lang="en">
       <head>
+        <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteIdentityJsonLd }} />
         <meta charSet="UTF-8" />
         <meta name="theme-color" content="#4f46e5" />
         <meta name="mobile-web-app-capable" content="yes" />

@@ -515,7 +515,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
           <div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-rose-300">
             <Radio className="h-4 w-4 animate-pulse" /> Browser-to-browser live rooms
           </div>
-          <h2 className="mt-2 text-3xl font-black text-white">Live video &amp; audio broadcasts</h2>
+          <h1 className="mt-2 text-3xl font-black text-white">Live video &amp; audio broadcasts</h1>
           <p className="mt-1 text-sm text-slate-300">
             Start a camera broadcast or an audio room. Viewer connections use WebRTC; Supabase Realtime
             only relays the signalling handshake.

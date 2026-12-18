@@ -1,10 +1,12 @@
 import type { Metadata } from "next";
+import { languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 import ChatView from "./view";
 
 export const metadata: Metadata = {
-  title: "Groups",
+  title: { absolute: "Community Chat and Direct Message Groups | VibePulse" },
   description: "Realtime group chat rooms for the community.",
-  alternates: { canonical: "/chat" },
+  openGraph: { url: siteUrlForPath("/chat/") },
+  alternates: { canonical: "/chat/", languages: languageAlternates("/chat/") },
 };
 
 export default function ChatPage() {

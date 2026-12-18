@@ -35,15 +35,17 @@ The community feed now behaves more like a complete social product:
 - Use platform-native sharing intents for **WhatsApp, Telegram, X, LinkedIn, Facebook, email**, device share sheets, or a direct-copy link.
 - Shares remain an earned activity through the existing capped `post_shared` rule; follows and saves deliberately earn no points, preventing social-graph farming.
 
-## Discover (18+): external videos via the Eporner API v2
+## Discover: site-owned catalog plus external listings
 
-The OpenAPI spec `scripts/eporner-api-v2.openapi.json` (Eporner API 2.1.0) is wired to the site as a separate, age-gated **Discover** page (`/discover`, navbar tab 🔞):
+`/discover/` contains two clearly separated libraries. The first is the **site-owned curated catalog**; below it, the existing third-party Eporner browser remains available. Curated pages are built only from the site-owned catalog. A separate, bounded build-time Eporner snapshot supplies performer and tagged-video sitemap URLs when the API is reachable.
 
-- **Typed client** — `src/lib/eporner/client.ts` implements every operation in the spec (`searchVideos`, `getVideo`, `listRemovedVideos`, `getVideoStatus`, `listCategories`, `listPornstars`, `getOembed`) with types in `src/lib/eporner/types.ts` mirroring the spec schemas 1:1. All methods are read-only GETs, no key required; the browser calls `NEXT_PUBLIC_EPORNER_API_BASE` (default `https://www.eporner.com/api/v2`) directly since the site is a static export.
-- **Age gate** — nothing is fetched or rendered until the visitor confirms they are 18+ (stored only in that browser's `localStorage`). The page is `noindex`, disallowed in `robots.txt`, and deliberately absent from the sitemap.
-- **Segregated by design** — external videos never enter the community feed, Reels, chat, Supabase, or the points economy. Playback uses the API's `embed` iframe URL; each video opens an internal detail page with a link to its source page. Terms: <https://www.eporner.com/api/v2/#terms>.
-- **SEO discovery** — the build runs `scripts/generate-eporner-video-sitemap.mjs` before Next.js. It snapshots recent and category videos into `public/video-sitemap.xml`, adds category query URLs to `sitemap.xml`, and advertises both sitemaps in `robots.txt`. If Eporner is unreachable during a build, it emits a valid empty video sitemap and does not fail the static export; use `EPORNER_SITEMAP_OFFLINE=1 npm run build` to skip the API snapshot explicitly.
-- **Verified offline** — `npm run test:eporner` checks the spec file, every operation/schema mapping, age gate, crawlable video/category links, and sitemap generation without network access (`--live` adds a real API smoke test).
+- **Catalog source** — curated records live in `data/discover-videos.json`. Add records directly or merge a permitted JSON export with `node scripts/import-discover-catalog.mjs ./approved-videos.json`. The importer validates required fields and HTTPS URLs, merges by slug, and does not fetch external services. Only add content and metadata you are allowed to publish.
+- **First-party pages** — each catalog record statically generates `/discover/video/{slug}/`, with server-rendered title, description, canonical metadata, category links, related-video links, and `VideoObject` structured data. Each category generates `/discover/category/{slug}/` with its own metadata and links to its video pages. Static export means new pages appear after the next build.
+- **Sitemaps** — `scripts/generate-discover-sitemaps.mjs` generates curated pages and video entries from `data/discover-videos.json`. Before dev/build, `scripts/snapshot-eporner-performers.mjs` requests up to 1,000 performers and searches for tagged videos for up to 32 of them (up to six results each); API errors fall back to the site-owned sitemap data. `src/app/sitemap.ts` includes performer profile URLs, and `public/video-sitemap.xml` includes associated video detail URLs when available. `robots.txt` advertises both sitemaps. The snapshot does not fabricate photo URLs; photo counts are not enough to add photo pages or image entries.
+- **18+ gate** — page titles, descriptions, categories, and source attribution are server-rendered for discovery. Real thumbnails are not rendered until the visitor confirms they are 18+ in that browser; pages and the video sitemap use a neutral placeholder thumbnail for crawlers. Embedded players are not loaded before consent. No catalog records or playback data are written to Supabase by this feature.
+- **Empty catalog behavior** — the committed catalog starts empty because no approved records were supplied. The pages and generation pipeline are ready, but the sitemap will contain no video entries until permitted records are added.
+- **Third-party browser and performers** — Eporner search remains separate from the site-owned catalog. `/discover/pornstars/` lists API performers and `/discover/pornstars/profile/?id=…` shows their API details and matching videos; video pages and age-gated previews stay inside VibePulse. The documented API exposes only a photo count, not photo URLs or a gallery endpoint, so actual performer photos cannot be rendered from this API alone. Terms: <https://www.eporner.com/api/v2/#terms>.
+- **SEO assistance** — indexable routes use one topic-specific H1, branded titles, and English plus `x-default` hreflang annotations. `/llms.txt` describes the site and its main public routes for LLM-oriented discovery.
 
 ---
 
@@ -125,7 +127,9 @@ any environment at all.
 | `npm run typecheck` / `lint` | Static checks |
 | `node scripts/test-supabase-sql.mjs` | 48-check SQL suite (PGlite: schema, RLS, RPCs, signup) |
 | `node scripts/e2e-client-layer.mjs` | End-to-end test of the real browser data layer against those migrations |
-| `npm run test:eporner` | Offline wiring check: Eporner OpenAPI spec ↔ typed client ↔ `/discover` UI (add `--live` to also hit the real API) |
+| `npm run test:eporner` | Offline wiring check for the Eporner API client and its separate external catalog UI |
+| `npm run test:discover` | Offline check for the curated catalog, generated pages, age gate, and site-owned sitemaps |
+| `node scripts/import-discover-catalog.mjs ./approved-videos.json` | Validate and merge a permitted JSON catalog export into the site-owned catalog |
 
 `scripts/e2e-client-layer.mjs` bundles `src/lib/client/api.ts` for a browser-like
 runtime, serves a Supabase-compatible HTTP surface (GoTrue + PostgREST) backed by

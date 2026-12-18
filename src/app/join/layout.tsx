@@ -1,4 +1,5 @@
 import type { Metadata } from "next";
+import { languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 
 /**
  * Invite landing page metadata.
@@ -8,10 +9,12 @@ import type { Metadata } from "next";
  * link still shares a rich, correctly-titled preview.
  */
 export const metadata: Metadata = {
-  title: "Join VibePulse — Earn Points For Every Interaction",
+  alternates: { languages: languageAlternates("/join/") },
+  title: { absolute: "Join the Community and Earn Points and Rewards | VibePulse" },
   description:
     "Earn loyalty points for posts, reactions, comments, shares, group chats, daily quests and referrals. Claim your +200 point sign-up bonus!",
   openGraph: {
+    url: siteUrlForPath("/join/"),
     title: "You have been invited to VibePulse",
     description:
       "Join the gamified community where every post, reaction, comment and referral earns loyalty points.",

@@ -203,7 +203,7 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
             <div className="mb-3 inline-flex items-center gap-2 rounded-full border border-amber-400/30 bg-amber-500/10 px-3 py-1 text-[11px] font-black uppercase tracking-wider text-amber-300">
               <Lightbulb className="h-3.5 w-3.5" /> Member-led product feedback
             </div>
-            <h2 className="text-3xl font-black tracking-tight text-white sm:text-4xl">Ideas Hub &amp; Public Roadmap</h2>
+            <h1 className="text-3xl font-black tracking-tight text-white sm:text-4xl">Ideas Hub &amp; Public Roadmap</h1>
             <p className="mt-3 text-sm font-medium leading-relaxed text-slate-300 sm:text-base">
               Turn community feedback into visible product decisions. Submit a well-framed idea, vote for the
               improvements that matter most, and follow every idea from discovery to delivery.

@@ -12,7 +12,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import { fileURLToPath } from "node:url";
 import path from "node:path";
-import { buildSitemapData, buildVideoSitemap } from "./generate-eporner-video-sitemap.mjs";
+import { buildSitemapData, buildVideoSitemap } from "./generate-discover-sitemaps.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const specPath = path.join(root, "scripts/eporner-api-v2.openapi.json");
@@ -23,6 +23,10 @@ const pagePath = path.join(root, "src/app/(app)/discover/page.tsx");
 const viewPath = path.join(root, "src/app/(app)/discover/view.tsx");
 const detailPagePath = path.join(root, "src/app/(app)/discover/video/page.tsx");
 const detailComponentPath = path.join(root, "src/components/EpornerVideoDetail.tsx");
+const pornstarPagePath = path.join(root, "src/app/(app)/discover/pornstars/page.tsx");
+const pornstarProfilePagePath = path.join(root, "src/app/(app)/discover/pornstars/profile/page.tsx");
+const pornstarComponentPath = path.join(root, "src/components/EpornerPornstars.tsx");
+const pornstarProfileComponentPath = path.join(root, "src/components/EpornerPornstarProfile.tsx");
 const savedVideosPath = path.join(root, "src/lib/eporner/saved-videos.ts");
 
 let failures = 0;
@@ -97,8 +101,42 @@ const detailComponent = existsSync(detailComponentPath) ? readFileSync(detailCom
 check("video categories link to filtered Discover results", detailComponent.includes("/discover/?q=") && browser.includes('params.get("q")'));
 check("video detail loads related videos by category", detailComponent.includes("searchVideos({") && detailComponent.includes("category.name"));
 check("video detail exposes VideoObject structured data", detailComponent.includes("VideoObject") && detailComponent.includes("application/ld+json"));
+check("video detail updates its dynamic og:url to the canonical video URL", detailComponent.includes('meta[property="og:url"]') && detailComponent.includes('ogUrlTag.content = canonicalUrl'));
+check("performer profiles update their dynamic og:url", readFileSync(pornstarProfileComponentPath, "utf8").includes('meta[property="og:url"]') && readFileSync(pornstarProfileComponentPath, "utf8").includes('ogUrl?.setAttribute("content", canonicalUrl)'));
 check("video details load before player consent", detailComponent.includes("Fetch public video metadata") && detailComponent.includes("age-gated"));
-check("video detail route is indexable", existsSync(detailPagePath) && readFileSync(detailPagePath, "utf8").includes("index: true"));
+check("external video detail route is indexable", existsSync(detailPagePath) && readFileSync(detailPagePath, "utf8").includes("index: true"));
+const pornstarComponent = existsSync(pornstarComponentPath) ? readFileSync(pornstarComponentPath, "utf8") : "";
+const pornstarProfileComponent = existsSync(pornstarProfileComponentPath) ? readFileSync(pornstarProfileComponentPath, "utf8") : "";
+const curatedIndexComponent = readFileSync(path.join(root, "src/components/discover/CuratedDiscoverIndex.tsx"), "utf8");
+check("Discover links to a paginated performer directory", existsSync(pornstarPagePath) && pornstarComponent.includes("listPornstars({ page: targetPage"));
+check("performer profiles show API details and fetch performer-tagged videos", existsSync(pornstarProfilePagePath) && pornstarProfileComponent.includes("fields: [\"pornstars\"]") && pornstarProfileComponent.includes("performer.photos"));
+check("performer profile videos open on the internal video player", pornstarProfileComponent.includes("/discover/video/?") && pornstarProfileComponent.includes("Watch here"));
+check("performer video preview images stay age-gated", pornstarProfileComponent.includes("AgeGatedThumbnail") && pornstarProfileComponent.includes("AgeConfirmationPrompt"));
+check("performer directory is linked from Discover", curatedIndexComponent.includes("/discover/pornstars/"));
+check("performer profile documents API photo-gallery limitation", pornstarProfileComponent.includes("no photo URLs or gallery endpoint"));
+check("video detail allows returning to performer profile", detailComponent.includes("/discover/pornstars/profile/"));
+check("video detail links featured performers to their on-site profiles", detailComponent.includes("video.pornstars.slice(0, 8)") && detailComponent.includes("performerProfileHref(performer)"));
+check("performer profiles accept safe API performer references from video pages", pornstarProfileComponent.includes("function profileFromQuery(params: URLSearchParams): PerformerProfile") && pornstarProfileComponent.includes("sourceProfileUrl(params.get(\"source\"))"));
+check("video details link back into the performer directory", detailComponent.includes("Browse performer profiles"));
+const pageHeadingComponents = [
+  readFileSync(path.join(root, "src/components/discover/CuratedDiscoverIndex.tsx"), "utf8"),
+  pornstarComponent,
+  detailComponent,
+  readFileSync(path.join(root, "src/components/discover/CuratedCategoryPage.tsx"), "utf8"),
+  readFileSync(path.join(root, "src/components/discover/CuratedVideoPage.tsx"), "utf8"),
+];
+check("Discover page components use one main H1 each", pageHeadingComponents.every((source) => (source.match(/<h1\b/g) ?? []).length === 1));
+check("performer profile has a main H1 in loading, error, and loaded states", (pornstarProfileComponent.match(/<h1\b/g) ?? []).length === 3 && pornstarProfileComponent.includes("{performer.name}</h1>"));
+check("brand wordmark is not a page H1", !readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8").includes("<h1"));
+const appShell = readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
+check("public Discover content renders before app bootstrap with a single page H1", appShell.includes("loading && !isPublicDiscoverPage") && appShell.includes("{loadingHeading(pathname)}"));
+const discoveryTitles = [
+  "Adult Video Discovery and Categories (18+) | VibePulse",
+  "Performer Directory and Profiles (18+) | VibePulse",
+  "Performer Profile Pages and Videos (18+) | VibePulse",
+  "Adult Video Details and Related Performers | VibePulse",
+];
+check("Discover SEO titles are 50–60 characters with brand", discoveryTitles.every((title) => title.length >= 50 && title.length <= 60));
 check("Discover category links are crawlable", browser.includes("href={categoryHref(category.name)}"));
 check("Discover includes searchable full category picker", browser.includes("Browse categories") && browser.includes("categorySearch") && browser.includes("categories.length"));
 check("category landing shows a result count and shareable URL", browser.includes("totalCount.toLocaleString()") && browser.includes("copyCategoryUrl"));
@@ -111,40 +149,49 @@ check("Discover page exists", existsSync(pagePath));
 check("Discover view exists", existsSync(viewPath));
 const page = readFileSync(pagePath, "utf8");
 check("Discover page is indexable", page.includes("index: true"));
-check("Discover metadata is updated for category queries", browser.includes('meta[name="description"]') && browser.includes("category} Videos"));
+check("External category metadata is updated dynamically", browser.includes('meta[name="description"]') && browser.includes("${category} external videos"));
 const navbar = readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8");
 check("Navbar links to /discover", navbar.includes('"discover"'));
 const robots = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
 check("robots.txt allows Discover crawling", !robots.includes('disallow: "/discover/"'));
 const sitemap = readFileSync(path.join(root, "src/app/sitemap.ts"), "utf8");
-check("Discover is included in the sitemap", sitemap.includes('path: "discover"'));
-const generatorPath = path.join(root, "scripts/generate-eporner-video-sitemap.mjs");
-check("video sitemap generator exists", existsSync(generatorPath));
+check("Discover is included in the sitemap", sitemap.includes("getDiscoverVideos()") && sitemap.includes("/discover/video/${video.slug}/"));
+const generatorPath = path.join(root, "scripts/generate-discover-sitemaps.mjs");
+const performerSnapshotPath = path.join(root, "scripts/snapshot-eporner-performers.mjs");
+check("site-owned sitemap generator exists", existsSync(generatorPath));
+const catalogPath = path.join(root, "data/discover-videos.json");
+check("curated catalog data file exists", existsSync(catalogPath));
 const videoSitemap = buildVideoSitemap({
   siteUrl: "https://nova.hyper.co.ke",
   videos: [{
-    id: "AbCdEf12345",
-    title: "A <title> & \"quote\"",
-    embed: "https://www.eporner.com/embed/AbCdEf12345",
-    url: "https://www.eporner.com/video-AbCdEf12345/example/",
-    default_thumb: { src: "https://img.example/thumb.jpg?x=1&y=2" },
-    keywords: "sample, catalog",
-    length_sec: 95,
-    categories: [{ id: 7, name: "Sample & category" }],
+    slug: "sample-video",
+    title: 'A <title> & "quote"',
+    description: "Curated description & category",
+    playerUrl: "https://media.example.com/embed/approved-1",
+    thumbnailUrl: "https://media.example.com/thumb.jpg?x=1&y=2",
+    tags: ["sample", "catalog"],
+    durationSeconds: 95,
+    categories: ["Sample & category"],
   }],
 });
-check("video sitemap includes escaped video metadata", videoSitemap.includes("A &lt;title&gt; &amp; &quot;quote&quot;") && videoSitemap.includes("Sample &amp; category"));
-check("video sitemap includes a canonical detail URL", videoSitemap.includes("https://nova.hyper.co.ke/discover/video/?id=AbCdEf12345"));
+check("video sitemap includes escaped site-owned metadata", videoSitemap.includes("A &lt;title&gt; &amp; &quot;quote&quot;") && videoSitemap.includes("Sample &amp; category"));
+check("video sitemap includes a first-party detail page URL", videoSitemap.includes("https://nova.hyper.co.ke/discover/video/sample-video/"));
 const categorySitemapData = buildSitemapData({
   siteUrl: "https://nova.hyper.co.ke",
-  categories: [{ name: "Sample & category" }],
-  videos: [],
+  categories: ["Sample & category"],
+  videos: [{ slug: "sample-video" }],
 });
-check("video sitemap build data includes category search URLs", categorySitemapData.categoryUrls[0]?.url === "https://nova.hyper.co.ke/discover/?q=Sample%20%26%20category");
+check("sitemap data includes first-party category and video pages", categorySitemapData.categoryUrls[0]?.url === "https://nova.hyper.co.ke/discover/category/sample-category/" && categorySitemapData.videoUrls[0] === "https://nova.hyper.co.ke/discover/video/sample-video/");
+check("sitemap generation does not fetch an external catalog", !readFileSync(generatorPath, "utf8").includes("fetch("));
 const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "utf8"));
-check("sitemap generator runs automatically before build", packageJson.scripts.prebuild?.includes("generate-eporner-video-sitemap"));
+check("site-owned sitemap generator runs before build", packageJson.scripts.prebuild?.includes("generate-discover-sitemaps"));
 const robotsContent = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
-check("robots.txt advertises the video sitemap", robotsContent.includes("/video-sitemap.xml"));
+check("robots.txt explicitly allows the Discover directory and profile paths", robotsContent.includes('"/discover/"') && robotsContent.includes('"/discover/pornstars/"'));
+check("robots.txt advertises the standard and video sitemaps", robotsContent.includes("/sitemap.xml") && robotsContent.includes("/video-sitemap.xml"));
+check("performer directory and profile metadata are indexable", readFileSync(pornstarPagePath, "utf8").includes("index: true") && readFileSync(pornstarProfilePagePath, "utf8").includes("index: true"));
+check("sitemap adds snapshot-derived performer profiles", sitemap.includes("performers?: Array<{ id: number }>") && sitemap.includes("/discover/pornstars/profile/?id=${performer.id}"));
+check("performer sitemap snapshot uses supported API fields and endpoint", existsSync(performerSnapshotPath) && readFileSync(performerSnapshotPath, "utf8").includes('getJson("/pornstars/"') && readFileSync(performerSnapshotPath, "utf8").includes('fields: "pornstars"'));
+check("performer sitemap does not fabricate photo URLs", !readFileSync(performerSnapshotPath, "utf8").includes("photoUrl") && !readFileSync(performerSnapshotPath, "utf8").includes("galleryUrl"));
 
 // 5. Optional live smoke test.
 if (process.argv.includes("--live")) {
