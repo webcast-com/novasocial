@@ -3,6 +3,7 @@
   "private": true,
   "scripts": {
     "dev": "next dev",
+    "prebuild": "node scripts/generate-eporner-video-sitemap.mjs",
     "build": "next build",
     "start": "npx serve out",
     "lint": "eslint .",

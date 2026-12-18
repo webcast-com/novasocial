@@ -2,32 +2,48 @@
 
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, BadgeCheck, CalendarDays, Clock, ExternalLink, Eye, Film, Fingerprint, Loader2, Play, ShieldAlert, Star } from "lucide-react";
+import { ArrowLeft, BadgeCheck, Bookmark, BookmarkCheck, CalendarDays, Clock, ExternalLink, Eye, Film, Fingerprint, Loader2, Play, ShieldAlert, Star } from "lucide-react";
 import GlassCard from "@/components/ui/GlassCard";
 import { AGE_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
+import { getSavedVideos, toggleSavedVideo } from "@/lib/eporner/saved-videos";
 import { EPORNER_TERMS_URL, EpornerError, formatViews, getVideo, searchVideos } from "@/lib/eporner/client";
 import type { EpornerVideo } from "@/lib/eporner/types";
 
 export default function EpornerVideoDetail() {
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [videoId, setVideoId] = useState<string | null>(null);
+  const [returnTo, setReturnTo] = useState<string | null>(null);
   const [video, setVideo] = useState<EpornerVideo | null>(null);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
   const [relatedVideos, setRelatedVideos] = useState<EpornerVideo[]>([]);
   const [relatedLoading, setRelatedLoading] = useState(false);
+  const [savedVideoIds, setSavedVideoIds] = useState<string[]>([]);
 
   useEffect(() => {
     try {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setAgeConfirmed(window.localStorage.getItem(AGE_KEY) === "1");
+      setSavedVideoIds(getSavedVideos().map((saved) => saved.id));
     } catch {
       setAgeConfirmed(false);
     }
 
-    const requestedId = new URLSearchParams(window.location.search).get("id");
+    const params = new URLSearchParams(window.location.search);
+    const requestedId = params.get("id");
     setVideoId(requestedId && /^[A-Za-z0-9]{11}$/.test(requestedId) ? requestedId : null);
+    const requestedReturn = params.get("from");
+    if (requestedReturn) {
+      try {
+        const parsedReturn = new URL(requestedReturn, window.location.origin);
+        if (parsedReturn.origin === window.location.origin && parsedReturn.pathname === "/discover/") {
+          setReturnTo(`${parsedReturn.pathname}${parsedReturn.search}`);
+        }
+      } catch {
+        setReturnTo(null);
+      }
+    }
   }, []);
 
   const loadVideo = useCallback(async () => {
@@ -70,10 +86,72 @@ export default function EpornerVideoDetail() {
   }, [videoId]);
 
   useEffect(() => {
-    if (!ageConfirmed || !videoId) return;
+    if (!videoId) return;
+    // Fetch public video metadata for search engines; the player itself remains age-gated.
     // eslint-disable-next-line react-hooks/set-state-in-effect
     void loadVideo();
-  }, [ageConfirmed, loadVideo, videoId]);
+      }, [loadVideo, videoId]);
+
+  useEffect(() => {
+    if (!video) return;
+    const canonicalUrl = `${window.location.origin}/discover/video/?id=${encodeURIComponent(video.id)}`;
+    const categories = video.categories?.map((category) => category.name) ?? [];
+    const description = `${video.title}${categories.length ? ` — ${categories.join(", ")}` : ""}. External adult video; playback is age-gated.`;
+    const previousTitle = document.title;
+    const descriptionTag = document.querySelector<HTMLMetaElement>('meta[name="description"]');
+    const previousDescription = descriptionTag?.content;
+    const canonicalTag = document.querySelector<HTMLLinkElement>('link[rel="canonical"]');
+    const previousCanonical = canonicalTag?.href;
+    const ogTitleTag = document.querySelector<HTMLMetaElement>('meta[property="og:title"]');
+    const previousOgTitle = ogTitleTag?.content;
+    const ogDescriptionTag = document.querySelector<HTMLMetaElement>('meta[property="og:description"]');
+    const previousOgDescription = ogDescriptionTag?.content;
+
+    document.title = `${video.title} (18+) | VibePulse Discover`;
+    if (descriptionTag) descriptionTag.content = description;
+    if (canonicalTag) canonicalTag.href = canonicalUrl;
+    if (ogTitleTag) ogTitleTag.content = document.title;
+    if (ogDescriptionTag) ogDescriptionTag.content = description;
+
+    const thumbnail = video.default_thumb?.src ?? video.thumbs?.[0]?.src;
+    const structuredData = document.createElement("script");
+    structuredData.type = "application/ld+json";
+    structuredData.dataset.videoSeo = "true";
+    structuredData.textContent = JSON.stringify({
+      "@context": "https://schema.org",
+      "@type": "VideoObject",
+      name: video.title,
+      description,
+      ...(thumbnail ? { thumbnailUrl: [thumbnail] } : {}),
+      uploadDate: video.added.slice(0, 10),
+      duration: `PT${Math.max(0, Math.floor(video.length_sec))}S`,
+      embedUrl: video.embed,
+      contentUrl: video.url,
+      isFamilyFriendly: false,
+      ...(categories.length ? { genre: categories } : {}),
+      interactionStatistic: {
+        "@type": "InteractionCounter",
+        interactionType: { "@type": "WatchAction" },
+        userInteractionCount: video.views,
+      },
+      mainEntityOfPage: canonicalUrl,
+    });
+    document.head.appendChild(structuredData);
+
+    return () => {
+      document.title = previousTitle;
+      if (descriptionTag && previousDescription) descriptionTag.content = previousDescription;
+      if (canonicalTag && previousCanonical) canonicalTag.href = previousCanonical;
+      if (ogTitleTag && previousOgTitle) ogTitleTag.content = previousOgTitle;
+      if (ogDescriptionTag && previousOgDescription) ogDescriptionTag.content = previousOgDescription;
+      structuredData.remove();
+    };
+  }, [video]);
+
+  const saveCurrentVideo = () => {
+    if (!video) return;
+    setSavedVideoIds(toggleSavedVideo(video).map((saved) => saved.id));
+  };
 
   const confirmAge = () => {
     try {
@@ -84,33 +162,24 @@ export default function EpornerVideoDetail() {
     setAgeConfirmed(true);
   };
 
-  if (!ageConfirmed) {
-    return (
-      <div className="mx-auto max-w-2xl py-8 sm:py-12">
-        <GlassCard hover={false} className="border border-rose-500/20 p-7 text-center sm:p-10">
-          <div className="mx-auto mb-5 flex h-16 w-16 items-center justify-center rounded-2xl bg-gradient-to-tr from-rose-600 to-red-500 shadow-lg shadow-rose-950/40">
-            <ShieldAlert className="h-8 w-8 text-white" />
-          </div>
-          <span className="rounded-full border border-rose-500/30 bg-rose-500/10 px-3 py-1 text-xs font-black uppercase tracking-wider text-rose-200">18+ · External content</span>
-          <h1 className="mt-5 text-2xl font-black tracking-tight text-white sm:text-3xl">Adults only — please confirm</h1>
-          <p className="mt-3 text-sm leading-relaxed text-slate-300 sm:text-base">
-            This page contains external adult video content hosted by Eporner. You must be 18 or older, or the age of majority where you live, to continue.
-          </p>
-          <div className="mt-6 flex flex-col justify-center gap-3 sm:flex-row">
-            <button onClick={confirmAge} className="rounded-xl bg-rose-600 px-5 py-3 text-sm font-black text-white transition hover:bg-rose-500">I am 18+ — continue</button>
-            <Link href="/discover/" className="rounded-xl border border-slate-700 bg-slate-900 px-5 py-3 text-center text-sm font-bold text-slate-200 transition hover:bg-slate-800">Back to Discover</Link>
-          </div>
-          <p className="mt-5 text-xs text-slate-500">Your age confirmation is stored only in this browser.</p>
-        </GlassCard>
-      </div>
-    );
-  }
-
   return (
-    <div className="mx-auto max-w-6xl space-y-5">
-      <Link href={video?.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/"} className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
+    <div className="w-full space-y-5">
+      <Link href={returnTo ?? (video?.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/")} className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
         <ArrowLeft className="h-4 w-4" /> Back to Discover
       </Link>
+
+      {!ageConfirmed && (
+        <GlassCard hover={false} className="flex flex-col gap-3 border border-rose-500/20 p-4 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex items-start gap-3">
+            <ShieldAlert className="mt-0.5 h-5 w-5 shrink-0 text-rose-300" />
+            <div>
+              <p className="text-sm font-extrabold text-rose-100">18+ playback gate</p>
+              <p className="mt-1 text-xs leading-relaxed text-slate-400">Video details and categories are available for search discovery. Confirm your age before loading the embedded player.</p>
+            </div>
+          </div>
+          <button onClick={confirmAge} className="shrink-0 rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-rose-500">I am 18+ — play video</button>
+        </GlassCard>
+      )}
 
       {loading ? (
         <GlassCard hover={false} className="flex min-h-72 items-center justify-center p-8">
@@ -128,17 +197,54 @@ export default function EpornerVideoDetail() {
         </GlassCard>
       ) : video ? (
         <>
-          <div className="overflow-hidden rounded-3xl border border-indigo-400/15 bg-slate-950 shadow-[0_18px_55px_rgba(2,6,23,0.5)]">
+          {video.categories && video.categories.length > 0 && (
+            <nav aria-label="Video categories" className="flex flex-wrap items-center gap-2 rounded-2xl border border-slate-700/80 bg-slate-900/40 px-4 py-3">
+              <span className="mr-1 text-[11px] font-bold uppercase tracking-wider text-slate-500">Categories</span>
+              {video.categories.map((category) => (
+                <Link
+                  key={category.id}
+                  href={`/discover/?q=${encodeURIComponent(category.name)}`}
+                  title={`See more ${category.name} videos`}
+                  className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${getCategoryChipClasses(category.id)}`}
+                >
+                  {category.name}
+                </Link>
+              ))}
+            </nav>
+          )}
+          <div className="w-full overflow-hidden rounded-3xl border border-indigo-400/15 bg-slate-950 shadow-[0_18px_55px_rgba(2,6,23,0.5)]">
             <div className="relative aspect-video w-full bg-black">
-              <iframe
-                src={video.embed}
-                title={video.title}
-                className="absolute inset-0 h-full w-full"
-                allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
-                allowFullScreen
-              />
+              {ageConfirmed ? (
+                <iframe
+                  src={video.embed}
+                  title={video.title}
+                  className="absolute inset-0 h-full w-full"
+                  allow="fullscreen; autoplay; encrypted-media; picture-in-picture"
+                  allowFullScreen
+                />
+              ) : (
+                <div className="absolute inset-0 flex flex-col items-center justify-center gap-3 bg-slate-950 px-5 text-center">
+                  <ShieldAlert className="h-8 w-8 text-rose-300" />
+                  <p className="text-sm font-bold text-slate-200">Confirm you are 18+ to load the player.</p>
+                  <button onClick={confirmAge} className="rounded-xl bg-rose-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-rose-500">I am 18+ — play video</button>
+                </div>
+              )}
             </div>
           </div>
+          {ageConfirmed && relatedVideos[0] && (
+            <div className="flex flex-col gap-3 rounded-2xl border border-indigo-400/20 bg-indigo-500/5 px-4 py-3 sm:flex-row sm:items-center sm:justify-between">
+              <div className="min-w-0">
+                <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Up next{video.categories?.[0] ? ` in ${video.categories[0].name}` : ""}</p>
+                <p className="mt-1 line-clamp-1 text-sm font-semibold text-slate-200">{relatedVideos[0].title}</p>
+              </div>
+              <Link
+                href={`/discover/video/?id=${encodeURIComponent(relatedVideos[0].id)}&from=${encodeURIComponent(returnTo ?? (video.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/"))}`}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-indigo-500"
+              >
+                <Play className="h-3.5 w-3.5 fill-current" /> Play next
+              </Link>
+            </div>
+          )}
           <section className="space-y-3" aria-label="Video details">
             <div>
               <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">External video · 18+</p>
@@ -151,9 +257,17 @@ export default function EpornerVideoDetail() {
                 <span className="inline-flex items-center gap-1.5"><Star className="h-4 w-4 text-violet-300" /> {video.rate}</span>
                 <span className="inline-flex items-center gap-1.5"><Clock className="h-4 w-4 text-indigo-300" /> {video.length_min}</span>
               </div>
-              <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-200 transition hover:border-indigo-300/50 hover:bg-indigo-500/20 hover:text-white">
-                Open on Eporner <ExternalLink className="h-3.5 w-3.5" />
-              </a>
+              <div className="flex flex-wrap items-center gap-2">
+                {ageConfirmed && (
+                  <button onClick={saveCurrentVideo} className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-900 px-3.5 py-2 text-xs font-bold text-slate-200 transition hover:border-indigo-400/50 hover:text-white">
+                    {savedVideoIds.includes(video.id) ? <BookmarkCheck className="h-3.5 w-3.5" /> : <Bookmark className="h-3.5 w-3.5" />}
+                    {savedVideoIds.includes(video.id) ? "Saved" : "Save for later"}
+                  </button>
+                )}
+                <a href={video.url} target="_blank" rel="noreferrer" className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl border border-indigo-400/20 bg-indigo-500/10 px-3.5 py-2 text-xs font-bold text-indigo-200 transition hover:border-indigo-300/50 hover:bg-indigo-500/20 hover:text-white">
+                  Open on Eporner <ExternalLink className="h-3.5 w-3.5" />
+                </a>
+              </div>
             </div>
 
             <div className="rounded-2xl border border-slate-700/80 bg-slate-900/40 p-4 sm:p-5">
@@ -173,28 +287,18 @@ export default function EpornerVideoDetail() {
                 </div>
               </dl>
 
-              {(video.categories?.length || video.pornstars?.length) ? (
+              {video.pornstars && video.pornstars.length > 0 && (
                 <div className="mt-4 space-y-3 border-t border-slate-800 pt-3">
-                  {video.categories && video.categories.length > 0 && (
-                    <div>
-                      <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Categories</h3>
-                      <div className="flex flex-wrap items-center gap-2">
-                        {video.categories.map((category) => (
-                          <Link
-                            key={category.id}
-                            href={`/discover/?q=${encodeURIComponent(category.name)}`}
-                            title={`See more ${category.name} videos`}
-                            className={`rounded-full border px-3 py-1.5 text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${getCategoryChipClasses(category.id)}`}
-                          >
-                            {category.name}
-                          </Link>
-                        ))}
-                      </div>
+                  <div>
+                    <h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Performers</h3>
+                    <div className="flex flex-wrap gap-2">
+                      {video.pornstars.map((person) => (
+                        <span key={person.id} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300">{person.name}</span>
+                      ))}
                     </div>
-                  )}
-                  {video.pornstars && video.pornstars.length > 0 && <div><h3 className="mb-2 text-[11px] font-bold uppercase tracking-wider text-slate-500">Performers</h3><div className="flex flex-wrap gap-2">{video.pornstars.map((person) => <span key={person.id} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300">{person.name}</span>)}</div></div>}
+                  </div>
                 </div>
-              ) : null}
+              )}
             </div>
           </section>
 
@@ -221,16 +325,16 @@ export default function EpornerVideoDetail() {
                   <Loader2 className="h-4 w-4 animate-spin text-indigo-400" /> Finding similar videos…
                 </div>
               ) : relatedVideos.length > 0 ? (
-                <div className="grid grid-cols-1 gap-4 sm:grid-cols-2 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
                   {relatedVideos.map((related) => (
                     <Link
                       key={related.id}
-                      href={`/discover/video/?id=${encodeURIComponent(related.id)}`}
+                      href={`/discover/video/?id=${encodeURIComponent(related.id)}&from=${encodeURIComponent(returnTo ?? (video.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/"))}`}
                       aria-label={`Open video: ${related.title}`}
-                      className="group rounded-2xl border border-slate-800 bg-slate-900/55 p-3.5 text-left shadow-md shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:border-indigo-400/50 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
+                      className="group rounded-2xl border border-slate-800 bg-slate-900/55 p-2.5 text-left shadow-md shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:border-indigo-400/50 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 sm:p-3.5"
                     >
                       <div className="relative aspect-video overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-                        {related.default_thumb?.src ? (
+                        {ageConfirmed && related.default_thumb?.src ? (
                           // eslint-disable-next-line @next/next/no-img-element
                           <img src={related.default_thumb.src} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
                         ) : (
@@ -241,8 +345,8 @@ export default function EpornerVideoDetail() {
                         </span>
                         <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-bold text-white">{related.length_min}</span>
                       </div>
-                      <h3 className="mt-3 line-clamp-2 min-h-[2.75rem] text-base font-extrabold leading-snug text-slate-100 transition-colors group-hover:text-indigo-200 sm:text-lg">{related.title}</h3>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-3 gap-y-1.5 text-xs font-semibold text-slate-400">
+                      <h3 className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-sm font-extrabold leading-snug text-slate-100 transition-colors group-hover:text-indigo-200 sm:mt-3 sm:text-base xl:text-lg">{related.title}</h3>
+                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[10px] font-semibold text-slate-400 sm:gap-x-3 sm:text-xs">
                         <span className="inline-flex items-center gap-1.5"><Eye className="h-3.5 w-3.5 text-slate-500" /> {formatViews(related.views)}</span>
                         <span className="inline-flex items-center gap-1.5"><Star className="h-3.5 w-3.5 text-amber-400" /> {related.rate}</span>
                       </div>

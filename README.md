@@ -42,7 +42,8 @@ The OpenAPI spec `scripts/eporner-api-v2.openapi.json` (Eporner API 2.1.0) is wi
 - **Typed client** — `src/lib/eporner/client.ts` implements every operation in the spec (`searchVideos`, `getVideo`, `listRemovedVideos`, `getVideoStatus`, `listCategories`, `listPornstars`, `getOembed`) with types in `src/lib/eporner/types.ts` mirroring the spec schemas 1:1. All methods are read-only GETs, no key required; the browser calls `NEXT_PUBLIC_EPORNER_API_BASE` (default `https://www.eporner.com/api/v2`) directly since the site is a static export.
 - **Age gate** — nothing is fetched or rendered until the visitor confirms they are 18+ (stored only in that browser's `localStorage`). The page is `noindex`, disallowed in `robots.txt`, and deliberately absent from the sitemap.
 - **Segregated by design** — external videos never enter the community feed, Reels, chat, Supabase, or the points economy. Playback uses the API's `embed` iframe URL; each video opens an internal detail page with a link to its source page. Terms: <https://www.eporner.com/api/v2/#terms>.
-- **Verified offline** — `npm run test:eporner` checks the spec file, every operation/schema mapping, the age gate, nav link, and robots/sitemap handling without network access (`--live` adds a real API smoke test).
+- **SEO discovery** — the build runs `scripts/generate-eporner-video-sitemap.mjs` before Next.js. It snapshots recent and category videos into `public/video-sitemap.xml`, adds category query URLs to `sitemap.xml`, and advertises both sitemaps in `robots.txt`. If Eporner is unreachable during a build, it emits a valid empty video sitemap and does not fail the static export; use `EPORNER_SITEMAP_OFFLINE=1 npm run build` to skip the API snapshot explicitly.
+- **Verified offline** — `npm run test:eporner` checks the spec file, every operation/schema mapping, age gate, crawlable video/category links, and sitemap generation without network access (`--live` adds a real API smoke test).
 
 ---
 

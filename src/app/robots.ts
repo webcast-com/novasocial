@@ -7,9 +7,9 @@ const siteUrl = process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke";
 
 export default function robots(): MetadataRoute.Robots {
   return {
-    // /discover is the age-gated external (Eporner) browser — keep crawlers out.
-    rules: [{ userAgent: "*", allow: "/", disallow: "/discover/" }],
-    sitemap: `${siteUrl}/sitemap.xml`,
+    // Discover and its detail/category links are public, age-classified SEO pages.
+    rules: [{ userAgent: "*", allow: "/" }],
+    sitemap: [`${siteUrl}/sitemap.xml`, `${siteUrl}/video-sitemap.xml`],
     host: siteUrl,
   };
 }
