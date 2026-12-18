@@ -193,9 +193,9 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
             <Users className="w-3.5 h-3.5" />
             <span>Mini Interest Groups & Direct Messaging</span>
           </div>
-          <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
+          <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">
             Community Chat & DMs
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             Collaborate in focused interest channels (#Tech, #Ideas, #General) or launch Direct Message rooms. Every active discussion message awards +15 loyalty points!
           </p>

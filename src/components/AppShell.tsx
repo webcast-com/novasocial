@@ -17,10 +17,32 @@ import { useApp } from "@/lib/app-state";
  * renders as `children` and swaps with a page transition, so navigation
  * between real pages keeps the feel of the old tab switching.
  */
+function loadingHeading(pathname: string): string {
+  const routeHeadings: Record<string, string> = {
+    "/": "Community activity feed",
+    "/analytics": "Platform activity analytics",
+    "/auth": "Sign in to VibePulse",
+    "/chat": "Community chat and direct messages",
+    "/discover": "Discover videos",
+    "/ideas": "Ideas hub and public roadmap",
+    "/leaderboard": "Community leaderboard",
+    "/live": "Live video and audio broadcasts",
+    "/messages": "Private messages",
+    "/quests": "Daily quests and activity streaks",
+    "/reels": "Creator reels",
+    "/referrals": "Referral and affiliate hub",
+    "/rewards": "Community rewards store",
+    "/rules": "Activity point rule engine",
+    "/timeline": "Community activity timeline",
+  };
+  return routeHeadings[pathname] ?? "VibePulse community";
+}
+
 export default function AppShell({ children }: { children: React.ReactNode }) {
   const { loading, currentUser, toasts, dismissToast, activeEvent, addToast, notificationSignal, isLive, handleLogout } =
     useApp();
   const pathname = usePathname();
+  const isPublicDiscoverPage = pathname.startsWith("/discover");
 
   return (
     <div className="min-h-screen text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
@@ -59,15 +81,15 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
-        {loading ? (
+        {loading && !isPublicDiscoverPage ? (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8 py-10">
             <div className="flex flex-col items-center gap-4 py-12">
               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 8, ease: "linear" }} className="w-20 h-20 rounded-[22px] bg-gradient-to-tr from-amber-500 via-rose-500 to-indigo-600 flex items-center justify-center shadow-[0_16px_40px_rgba(244,63,94,0.35)]">
                 <Sparkles className="w-9 h-9 text-white" />
               </motion.div>
               <div className="text-center">
-                <h3 className="text-xl font-black text-white tracking-tight">Bootstrapping VibePulse Engine</h3>
-                <p className="text-sm text-slate-400 mt-1">Syncing realtime stream • Loading community • Verifying quests</p>
+                <h1 className="text-xl font-black text-white tracking-tight">{loadingHeading(pathname)}</h1>
+                <p className="text-sm text-slate-400 mt-1">Bootstrapping VibePulse — syncing realtime data and community activity</p>
               </div>
             </div>
             <div className="grid grid-cols-1 md:grid-cols-3 gap-5">

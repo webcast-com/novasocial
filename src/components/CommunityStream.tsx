@@ -390,9 +390,9 @@ export default function CommunityStream({
             </span>
             <span className="px-2.5 py-1 rounded-full text-[10px] font-black uppercase tracking-wider bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 animate-pulse">Live Feed</span>
           </div>
-          <h2 className="text-2xl sm:text-[30px] font-black tracking-tight text-white leading-[1.1]">
+          <h1 className="text-2xl sm:text-[30px] font-black tracking-tight text-white leading-[1.1]">
             Community Activity & Feed Stream
-          </h2>
+          </h1>
           <p className="mt-2.5 text-[13px] sm:text-sm text-slate-300 font-medium leading-relaxed">
             Share ideas, tutorials, and show-offs with rich media — images, code blocks, polls & video. Every engagement awards loyalty points and progresses daily quests!
           </p>

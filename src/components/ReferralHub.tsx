@@ -121,9 +121,9 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
             <Gift className="w-4 h-4 stroke-[2.5]" />
             <span>Highest Reward Bounty: +200 Points per referral</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Referral & Affiliate Hub
-          </h2>
+          </h1>
           <p className="mt-3 text-sm sm:text-base text-slate-300 font-medium leading-relaxed">
             Invite friends, engineers, or coworkers to join VibePulse! Every verified friend sign-up automatically awards your account <strong className="text-amber-400 font-bold">+200 loyalty points</strong>—propelling you immediately across tier boundaries!
           </p>

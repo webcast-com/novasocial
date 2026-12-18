@@ -69,7 +69,7 @@ export default function PrivateMessages({ currentUser, allUsers, onShowToast }: 
   const available = allUsers.filter((user) => user.id !== currentUser.id);
   return <div className="space-y-6">
     <div className="flex flex-col justify-between gap-4 rounded-3xl border border-indigo-500/25 bg-gradient-to-r from-slate-900 via-indigo-950 to-slate-900 p-6 sm:flex-row sm:items-center">
-      <div><div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-300"><LockKeyhole className="h-4 w-4" /> Private conversations</div><h2 className="mt-2 text-3xl font-black text-white">Messages</h2><p className="mt-1 text-sm text-slate-300">One-to-one conversations are visible only to their two participants.</p></div>
+      <div><div className="flex items-center gap-2 text-xs font-black uppercase tracking-wider text-emerald-300"><LockKeyhole className="h-4 w-4" /> Private conversations</div><h1 className="mt-2 text-3xl font-black text-white">Messages</h1><p className="mt-1 text-sm text-slate-300">One-to-one conversations are visible only to their two participants.</p></div>
       <button onClick={() => setShowCompose(true)} className="inline-flex items-center justify-center gap-2 rounded-2xl bg-indigo-600 px-5 py-3 text-sm font-black text-white"><Plus className="h-4 w-4" /> New message</button>
     </div>
     <div className="grid min-h-[560px] grid-cols-1 overflow-hidden rounded-3xl border border-slate-800 bg-slate-900/90 shadow-xl lg:grid-cols-[300px_1fr]">

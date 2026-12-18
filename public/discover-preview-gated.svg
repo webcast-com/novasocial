@@ -1,0 +1,9 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="640" height="360" viewBox="0 0 640 360" role="img" aria-labelledby="title desc">
+  <title id="title">VibePulse video preview</title>
+  <desc id="desc">Neutral placeholder shown until age confirmation.</desc>
+  <rect width="640" height="360" fill="#020617"/>
+  <rect x="1" y="1" width="638" height="358" rx="24" fill="none" stroke="#334155" stroke-width="2"/>
+  <circle cx="320" cy="155" r="42" fill="#312e81" stroke="#6366f1" stroke-width="3"/>
+  <path d="M310 133v44l36-22z" fill="#e0e7ff"/>
+  <text x="320" y="235" fill="#cbd5e1" font-family="Arial,sans-serif" font-size="22" font-weight="700" text-anchor="middle">18+ · PREVIEW HIDDEN</text>
+</svg>

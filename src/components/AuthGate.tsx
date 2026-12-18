@@ -83,9 +83,9 @@ export default function AuthGate({ onAuthenticated, defaultReferralCode = "" }: 
           >
             VP
           </motion.div>
-          <h2 className="text-[22px] font-black text-white tracking-tight">
+          <h1 className="text-[22px] font-black text-white tracking-tight">
             {mode === "login" ? "Welcome back to VibePulse" : "Claim your VibePulse account"}
-          </h2>
+          </h1>
           <p className="text-xs text-slate-400 mt-1 flex items-center justify-center gap-1.5">
             <Shield className="w-3.5 h-3.5 text-emerald-400" />
             {mode === "login"

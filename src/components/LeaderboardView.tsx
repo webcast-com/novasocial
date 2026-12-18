@@ -33,9 +33,9 @@ export default function LeaderboardView({ users, currentUser, onSelectUser }: Pr
           <div className="inline-flex items-center gap-2 px-3 py-1 rounded-full bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 text-xs font-black shadow mb-3 uppercase tracking-wider">
             <Trophy className="w-4 h-4" /> Global Community Standings
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Leaderboard & Tier Progression
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             See where you rank among all active VibePulse members. Earn points by creating posts, replying, sharing, and inviting peers to conquer the Grandmaster rank!
           </p>

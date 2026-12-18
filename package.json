@@ -2,8 +2,9 @@
   "name": "nextjs-postgresql-template",
   "private": true,
   "scripts": {
+    "predev": "node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/generate-eporner-video-sitemap.mjs",
+    "prebuild": "node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs",
     "build": "next build",
     "start": "npx serve out",
     "lint": "eslint .",
@@ -11,7 +12,8 @@
     "test:sql": "node scripts/test-supabase-sql.mjs",
     "test:e2e": "node scripts/e2e-client-layer.mjs",
     "test:realtime": "node scripts/test-realtime-subscription.mjs",
-    "test:eporner": "node scripts/test-eporner-api.mjs"
+    "test:eporner": "node scripts/test-eporner-api.mjs",
+    "test:discover": "node scripts/test-discover-catalog.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",

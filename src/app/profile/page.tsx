@@ -193,6 +193,7 @@ function ProfileContent() {
       <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
         <div className="flex flex-col items-center gap-3">
           <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
+          <h1 className="text-lg font-black text-white">Member profile</h1>
           <span className="text-sm font-bold">Loading profile…</span>
         </div>
       </div>
@@ -202,6 +203,7 @@ function ProfileContent() {
   if (!user) {
     return (
       <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center flex-col gap-4">
+        <h1 className="text-lg font-black text-white">Profile not found</h1>
         <p className="text-sm">No profile found.</p>
         <button
           onClick={() => router.push("/")}
@@ -234,7 +236,7 @@ function ProfileContent() {
               VP
             </div>
             <div className="text-left">
-              <h1 className="font-extrabold text-lg tracking-tight text-white">VibePulse</h1>
+              <span className="font-extrabold text-lg tracking-tight text-white">VibePulse</span>
               <p className="text-[11px] text-slate-400 -mt-0.5">Profile & Settings</p>
             </div>
           </button>
@@ -261,7 +263,7 @@ function ProfileContent() {
             />
             <div className="flex-1 min-w-0">
               <div className="flex items-center gap-2 flex-wrap">
-                <h2 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{user.name}</h2>
+                <h1 className="text-2xl sm:text-3xl font-black text-white tracking-tight">{user.name}</h1>
                 {user.role === "admin" && (
                   <span className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[10px] font-extrabold bg-rose-600 text-white uppercase tracking-wider">
                     <Shield className="w-3 h-3" /> Admin
@@ -591,7 +593,8 @@ export default function ProfilePage() {
   return (
     <Suspense
       fallback={
-        <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
+        <div className="min-h-screen bg-slate-950 text-slate-400 flex flex-col items-center justify-center gap-3">
+          <h1 className="text-lg font-black text-white">Member profile</h1>
           <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
         </div>
       }

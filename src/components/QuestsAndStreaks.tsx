@@ -109,9 +109,9 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
             <Flame className="w-4 h-4 fill-current" />
             <span>Multi-Day Streaks & Quests</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Daily Quests & Streak Multipliers
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             Complete daily micro-challenges to unlock instant point bonuses. Log in consecutive days to trigger exponential streak multipliers and unlock exclusive Streak Master badges!
           </p>

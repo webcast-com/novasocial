@@ -25,8 +25,9 @@ public/uploads/
 # e2e harness scratch bundle
 .e2e/
 
-# Build-time external video sitemap snapshot
+# Build-time catalog and performer snapshots / generated routes
 .generated/
+src/app/(app)/discover/(catalog)/
 
 # misc
 .DS_Store

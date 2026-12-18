@@ -84,9 +84,9 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
             <ShoppingBag className="w-4 h-4 stroke-[2.5]" />
             <span>Rewards & Swag Redemption Hub</span>
           </div>
-          <h2 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
+          <h1 className="text-3xl sm:text-4xl font-black text-white tracking-tight">
             Exchange Points For Real Perks
-          </h2>
+          </h1>
           <p className="mt-2 text-sm text-slate-300 font-medium leading-relaxed">
             Your high community activity pays dividends! Exchange accrued points for limited-edition apparel, digital coffee vouchers, VIP Discord role flair, or private engineering mentor strategy calls.
           </p>

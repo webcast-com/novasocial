@@ -28,7 +28,7 @@ import {
   listCategories,
   searchVideos,
 } from "@/lib/eporner/client";
-import { AGE_KEY, DISCOVER_RETURN_KEY } from "@/lib/eporner/constants";
+import { AGE_CONFIRM_EVENT, AGE_KEY, DISCOVER_RETURN_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
 import { getSavedVideos, toggleSavedVideo, type SavedEpornerVideo } from "@/lib/eporner/saved-videos";
 import type { EpornerCategory, EpornerSearchOrder, EpornerVideo } from "@/lib/eporner/types";
@@ -131,6 +131,7 @@ export default function EpornerBrowser() {
       /* private mode — still show the browser for this session */
     }
     setAgeConfirmed(true);
+    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
   };
 
   const load = useCallback(
@@ -240,10 +241,10 @@ export default function EpornerBrowser() {
 
   useEffect(() => {
     const category = submittedQuery === "all" ? "" : submittedQuery;
-    const title = category ? `${category} Videos (18+) | VibePulse Discover` : "Discover External Videos (18+) | VibePulse";
+    const title = category ? `${category} external videos (18+) | VibePulse Discover` : "Discover videos (18+) | VibePulse";
     const description = category
-      ? `Browse ${totalCount ? totalCount.toLocaleString() + " " : ""}external adult videos in ${category}. Playback requires age confirmation.`
-      : "Browse external adult videos by category. Titles and categories are searchable; playback is age-gated.";
+      ? `Browse ${totalCount ? totalCount.toLocaleString() + " " : ""}external catalog listings in ${category}. Playback requires age confirmation.`
+      : "Browse site-curated video pages and categories. Previews and playback are age-gated; external listings are separate.";
     const canonicalParams = new URLSearchParams();
     if (category) canonicalParams.set("q", category);
     if (order !== "latest") canonicalParams.set("order", order);
@@ -418,6 +419,7 @@ export default function EpornerBrowser() {
                   /* ignore */
                 }
                 setAgeConfirmed(false);
+                window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
               }}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/50 px-3.5 py-2.5 text-sm font-bold text-slate-300 transition hover:border-slate-500 hover:bg-slate-900 hover:text-white"
             >
