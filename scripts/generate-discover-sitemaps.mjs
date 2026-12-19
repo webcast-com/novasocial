@@ -6,7 +6,6 @@ import { fileURLToPath } from "node:url";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke").replace(/\/$/, "");
-const GATED_THUMBNAIL_URL = `${SITE_URL}/discover-preview-gated.svg`;
 
 export function seoTitle(topic, fallback) {
   const suffix = " | VibePulse";
@@ -41,32 +40,69 @@ export function buildSitemapData({ siteUrl = SITE_URL, categories = [], videos =
       url: `${siteUrl}/discover/category/${slugifyCategory(name)}/`,
     })),
     videoUrls: videos.map((video) => `${siteUrl}/discover/video/${video.slug}/`),
-    performerUrls: performers.map((performer) => `${siteUrl}/discover/pornstars/profile/?id=${encodeURIComponent(performer.id)}`),
+    performerUrls: performers.map((performer) => `${siteUrl}/discover/pornstars/profile/${encodeURIComponent(performer.id)}/`),
     videoCount: videos.length,
     performerCount: performers.length,
   };
 }
 
-export function buildVideoSitemap({ siteUrl = SITE_URL, videos = [] }) {
-  const entries = videos.map((video) => {
-    const tags = [...new Set([...(video.categories ?? []), ...(video.tags ?? [])])].slice(0, 32);
-    const lines = [
-      "  <url>",
-      `    <loc>${xmlEscape(video.pagePath ? `${siteUrl}${video.pagePath}` : `${siteUrl}/discover/video/${video.slug}/`)}</loc>`,
-      "    <video:video>",
-      `      <video:thumbnail_loc>${xmlEscape(GATED_THUMBNAIL_URL)}</video:thumbnail_loc>`,
-      `      <video:title>${xmlEscape(video.title.slice(0, 100))}</video:title>`,
-      `      <video:description>${xmlEscape(video.description.slice(0, 500))}</video:description>`,
-    ];
-    if (video.playerUrl) lines.push(`      <video:player_loc allow_embed="yes">${xmlEscape(video.playerUrl)}</video:player_loc>`);
-    if (video.durationSeconds) lines.push(`      <video:duration>${video.durationSeconds}</video:duration>`);
-    lines.push("      <video:family_friendly>no</video:family_friendly>");
-    for (const category of video.categories.slice(0, 1)) lines.push(`      <video:category>${xmlEscape(category)}</video:category>`);
-    for (const tag of tags) lines.push(`      <video:tag>${xmlEscape(tag.slice(0, 256))}</video:tag>`);
-    lines.push("      <video:live>no</video:live>", "    </video:video>", "  </url>");
-    return lines.join("\n");
-  });
+function isHttpUrl(value) {
+  if (typeof value !== "string") return false;
+  try {
+    const url = new URL(value);
+    return url.protocol === "https:" || url.protocol === "http:";
+  } catch {
+    return false;
+  }
+}
 
+function videoPageUrl(video, siteUrl) {
+  if (video.pagePath) {
+    return typeof video.pagePath === "string" && video.pagePath.startsWith("/") ? `${siteUrl}${video.pagePath}` : "";
+  }
+  if (typeof video.slug !== "string" || !video.slug) return "";
+  return `${siteUrl}/discover/video/${encodeURIComponent(video.slug)}/`;
+}
+
+function videoSitemapEntry(video, siteUrl) {
+  if (!video || typeof video.title !== "string" || !video.title.trim() || typeof video.description !== "string" || !video.description.trim()) return null;
+  const pageUrl = videoPageUrl(video, siteUrl);
+  const playerUrl = typeof video.playerUrl === "string" ? video.playerUrl : "";
+  const contentUrl = typeof video.contentUrl === "string" ? video.contentUrl : "";
+  const hasPlayer = isHttpUrl(playerUrl) && playerUrl !== pageUrl;
+  const hasContent = isHttpUrl(contentUrl) && contentUrl !== pageUrl;
+  // Google requires either a player or a content URL. Never emit an incomplete entry.
+  if (!isHttpUrl(pageUrl) || (!hasPlayer && !hasContent)) return null;
+
+  const categories = Array.isArray(video.categories) ? video.categories : [];
+  const tags = Array.isArray(video.tags) ? video.tags : [];
+  const uniqueTags = [...new Set([...categories, ...tags])]
+    .filter((tag) => typeof tag === "string" && tag.trim())
+    .slice(0, 32);
+  const lines = [
+    "  <url>",
+    `    <loc>${xmlEscape(pageUrl)}</loc>`,
+    "    <video:video>",
+    `      <video:thumbnail_loc>${xmlEscape(`${siteUrl}/discover-preview-gated.svg`)}</video:thumbnail_loc>`,
+    `      <video:title>${xmlEscape(video.title.slice(0, 100))}</video:title>`,
+    `      <video:description>${xmlEscape(video.description.slice(0, 500))}</video:description>`,
+  ];
+  if (hasContent) lines.push(`      <video:content_loc>${xmlEscape(contentUrl)}</video:content_loc>`);
+  if (hasPlayer) lines.push(`      <video:player_loc>${xmlEscape(playerUrl)}</video:player_loc>`);
+  if (Number.isInteger(video.durationSeconds) && video.durationSeconds >= 1 && video.durationSeconds <= 28800) lines.push(`      <video:duration>${video.durationSeconds}</video:duration>`);
+  lines.push("      <video:family_friendly>no</video:family_friendly>");
+  for (const tag of uniqueTags) lines.push(`      <video:tag>${xmlEscape(tag.slice(0, 256))}</video:tag>`);
+  lines.push("      <video:live>no</video:live>", "    </video:video>", "  </url>");
+  return lines.join("\n");
+}
+
+export function buildVideoSitemap({ siteUrl = SITE_URL, videos = [] }) {
+  const baseUrl = siteUrl.replace(/\/$/, "");
+  const entries = (Array.isArray(videos) ? videos : [])
+    .map((video) => videoSitemapEntry(video, baseUrl))
+    .filter(Boolean);
+  // An empty urlset is not a useful submission and can produce Search Console errors.
+  if (entries.length === 0) return "";
   return [
     '<?xml version="1.0" encoding="UTF-8"?>',
     '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9" xmlns:video="http://www.google.com/schemas/sitemap-video/1.1">',
@@ -181,8 +217,15 @@ export async function generate() {
     categories: [],
     tags: [...new Set([...(video.pornstars ?? []).map((person) => person.name), ...String(video.keywords ?? "").split(/[,;|]/).map((tag) => tag.trim()).filter(Boolean)])],
   }));
-  await writeFile(path.join(ROOT, "public/video-sitemap.xml"), buildVideoSitemap({ videos: [...videos, ...epornerVideos] }));
-  console.log(`Generated ${videos.length} curated video pages, ${categories.length} categories, and sitemap entries for ${epornerVideos.length} API videos.`);
+  const videoSitemap = buildVideoSitemap({ videos: [...videos, ...epornerVideos] });
+  const videoSitemapPath = path.join(ROOT, "public/video-sitemap.xml");
+  if (videoSitemap) {
+    await writeFile(videoSitemapPath, videoSitemap);
+  } else {
+    // Do not leave a stale or empty sitemap for Search Console to fetch.
+    await rm(videoSitemapPath, { force: true });
+  }
+  console.log(`Generated ${videos.length} curated video pages and ${categories.length} categories; video sitemap ${videoSitemap ? "generated" : "omitted because no complete video entries are available"}.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

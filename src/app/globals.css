@@ -166,3 +166,60 @@ video, audio, img { max-width: 100%; }
   background: rgba(99,102,241,0.4);
   color: white;
 }
+
+/* AfterDark-style video cards: imagery first, with controls that remain
+   usable on touch and without animation. */
+.eporner-video-card {
+  transition: transform 0.2s ease;
+}
+.eporner-video-card-image {
+  transition: transform 0.35s ease;
+}
+.eporner-video-card-play,
+.eporner-video-card-save {
+  opacity: 0;
+  transition: opacity 0.2s ease;
+}
+.eporner-video-card:hover .eporner-video-card-image {
+  transform: scale(1.045);
+}
+.eporner-video-card:hover .eporner-video-card-play,
+.eporner-video-card:focus-within .eporner-video-card-play {
+  opacity: 1;
+}
+.eporner-video-card:hover .eporner-video-card-save,
+.eporner-video-card:focus-within .eporner-video-card-save,
+.eporner-video-card-save.is-saved {
+  opacity: 1;
+}
+@media (hover: hover) and (prefers-reduced-motion: no-preference) {
+  .eporner-video-card:hover {
+    transform: translateY(-3px);
+  }
+}
+@media (hover: none) {
+  .eporner-video-card:hover {
+    transform: none;
+  }
+  .eporner-video-card:hover .eporner-video-card-image {
+    transform: none;
+  }
+  .eporner-video-card:hover .eporner-video-card-play {
+    opacity: 0;
+  }
+  .eporner-video-card-save {
+    opacity: 1;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .eporner-video-card,
+  .eporner-video-card-image,
+  .eporner-video-card-play,
+  .eporner-video-card-save {
+    transition: none;
+  }
+  .eporner-video-card:hover,
+  .eporner-video-card:hover .eporner-video-card-image {
+    transform: none;
+  }
+}

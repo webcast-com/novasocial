@@ -37,7 +37,7 @@ export default function CuratedDiscoverIndex() {
               <p className="mt-1 text-sm text-slate-400">{videos.length.toLocaleString()} video {videos.length === 1 ? "page" : "pages"} in this catalog.</p>
             </div>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {videos.map((video) => <CuratedVideoCard key={video.slug} video={video} />)}
           </div>
         </>

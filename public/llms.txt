@@ -6,8 +6,10 @@
 
 - [Home and community feed](https://nova.hyper.co.ke/): Community posts, engagement, and activity.
 - [Discover](https://nova.hyper.co.ke/discover/): Site-curated video listings and external catalog entry points.
+- [External category pages](https://nova.hyper.co.ke/discover/external/category/): Permanent Eporner category routes with age-gated external listings.
 - [Performer directory](https://nova.hyper.co.ke/discover/pornstars/): Public performer listings from the Eporner API.
-- [Performer profile page](https://nova.hyper.co.ke/discover/pornstars/profile/): On-site performer details and related videos; profile IDs are supplied in the query string.
+- [Permanent performer profiles](https://nova.hyper.co.ke/discover/pornstars/profile/3465/): Static on-site performer details, related videos, and age-gated listing-image galleries for the 100 records in the checked-in snapshot; IDs use `/discover/pornstars/profile/{id}/`.
+- [Query performer fallback](https://nova.hyper.co.ke/discover/pornstars/profile/?id=3465): The existing query-driven profile route remains available for other API records and existing links.
 - [Video detail page](https://nova.hyper.co.ke/discover/video/): On-site video details, performer links, categories, and age-gated playback; video IDs are supplied in the query string.
 - [Join](https://nova.hyper.co.ke/join/): Create a VibePulse community account.
 - [Leaderboard](https://nova.hyper.co.ke/leaderboard/): Community points and rankings.
@@ -17,9 +19,10 @@
 ## Crawl and content notes
 
 - [XML sitemap](https://nova.hyper.co.ke/sitemap.xml)
-- [Video sitemap](https://nova.hyper.co.ke/video-sitemap.xml)
+- Video sitemap: published only when at least one complete video entry is available.
 - [Robots policy](https://nova.hyper.co.ke/robots.txt)
 - The site is primarily published in English (`en`).
 - Video metadata and categories may be visible before age confirmation; actual preview images and embedded playback remain gated.
-- The documented performer API provides photo counts only, not photo URLs or a gallery endpoint. VibePulse does not invent or scrape photo URLs.
+- Performer profile pages and main-sitemap entries come only from the checked-in 100-record `data/eporner-performers.json` snapshot; no dummy profiles are emitted.
+- The documented performer API provides photo counts only, not official photo URLs or a gallery endpoint. After age confirmation, VibePulse may show clearly labelled listing thumbnails and sampled frames from exact performer-ID-tagged videos. It does not invent, scrape, or rehost official photo URLs.
 - Eporner data is external source metadata; curated site-owned video pages are managed separately.

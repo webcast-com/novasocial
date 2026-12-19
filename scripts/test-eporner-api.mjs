@@ -28,6 +28,16 @@ const pornstarProfilePagePath = path.join(root, "src/app/(app)/discover/pornstar
 const pornstarComponentPath = path.join(root, "src/components/EpornerPornstars.tsx");
 const pornstarProfileComponentPath = path.join(root, "src/components/EpornerPornstarProfile.tsx");
 const savedVideosPath = path.join(root, "src/lib/eporner/saved-videos.ts");
+const performerMediaPath = path.join(root, "src/lib/eporner/performer-media.ts");
+const performerGalleryPath = path.join(root, "src/components/EpornerPerformerGallery.tsx");
+const videoCardPath = path.join(root, "src/components/EpornerVideoCard.tsx");
+const categorySnapshotPath = path.join(root, "data/eporner-categories.json");
+const externalCategoryRoutePath = path.join(root, "src/app/(app)/discover/external/category/[slug]/page.tsx");
+const externalCategoryIndexPath = path.join(root, "src/app/(app)/discover/external/category/page.tsx");
+const externalCategoryComponentPath = path.join(root, "src/components/EpornerCategoryPage.tsx");
+const checkedInPerformerSnapshotPath = path.join(root, "data/eporner-performers.json");
+const performerCatalogPath = path.join(root, "src/lib/eporner/performer-catalog.ts");
+const permanentPerformerRoutePath = path.join(root, "src/app/(app)/discover/pornstars/profile/[id]/page.tsx");
 
 let failures = 0;
 const check = (label, ok, detail = "") => {
@@ -96,10 +106,12 @@ check("EpornerBrowser has an 18+ age gate", browser.includes("18+") && browser.i
 check("EpornerBrowser links Eporner terms", browser.includes("EPORNER_TERMS_URL"));
 check("video cards link to detail pages", browser.includes("/discover/video/?id="));
 check("video detail route exists", existsSync(detailPagePath));
-check("video detail component loads videos by ID", existsSync(detailComponentPath) && readFileSync(detailComponentPath, "utf8").includes("getVideo(videoId"));
+check("video detail component loads videos by ID", existsSync(detailComponentPath) && readFileSync(detailComponentPath, "utf8").includes("getVideo(targetId"));
 const detailComponent = existsSync(detailComponentPath) ? readFileSync(detailComponentPath, "utf8") : "";
 check("video categories link to filtered Discover results", detailComponent.includes("/discover/?q=") && browser.includes('params.get("q")'));
 check("video detail loads related videos by category", detailComponent.includes("searchVideos({") && detailComponent.includes("category.name"));
+check("Play next navigates and same-route URL changes reload the player", detailComponent.includes("const playNext") && detailComponent.includes("router.push(videoDetailHref(next.id))") && detailComponent.includes("useSearchParams") && detailComponent.includes("key={video.id}") && detailComponent.includes("<Suspense"));
+check("stale video and related requests are ignored", detailComponent.includes("requestId !== videoRequest.current") && detailComponent.includes("return () => { videoRequest.current += 1; }"));
 check("video detail exposes VideoObject structured data", detailComponent.includes("VideoObject") && detailComponent.includes("application/ld+json"));
 check("video detail updates its dynamic og:url to the canonical video URL", detailComponent.includes('meta[property="og:url"]') && detailComponent.includes('ogUrlTag.content = canonicalUrl'));
 check("performer profiles update their dynamic og:url", readFileSync(pornstarProfileComponentPath, "utf8").includes('meta[property="og:url"]') && readFileSync(pornstarProfileComponentPath, "utf8").includes('ogUrl?.setAttribute("content", canonicalUrl)'));
@@ -108,12 +120,43 @@ check("external video detail route is indexable", existsSync(detailPagePath) && 
 const pornstarComponent = existsSync(pornstarComponentPath) ? readFileSync(pornstarComponentPath, "utf8") : "";
 const pornstarProfileComponent = existsSync(pornstarProfileComponentPath) ? readFileSync(pornstarProfileComponentPath, "utf8") : "";
 const curatedIndexComponent = readFileSync(path.join(root, "src/components/discover/CuratedDiscoverIndex.tsx"), "utf8");
+const performerMedia = existsSync(performerMediaPath) ? readFileSync(performerMediaPath, "utf8") : "";
+const performerGallery = existsSync(performerGalleryPath) ? readFileSync(performerGalleryPath, "utf8") : "";
+const videoCard = existsSync(videoCardPath) ? readFileSync(videoCardPath, "utf8") : "";
+const categorySnapshot = existsSync(categorySnapshotPath) ? JSON.parse(readFileSync(categorySnapshotPath, "utf8")) : { count: 0, categories: [] };
+const checkedInPerformerSnapshot = existsSync(checkedInPerformerSnapshotPath) ? JSON.parse(readFileSync(checkedInPerformerSnapshotPath, "utf8")) : { count: 0, performers: [] };
+const performerRecords = Array.isArray(checkedInPerformerSnapshot.performers) ? checkedInPerformerSnapshot.performers : [];
+const performerCatalog = existsSync(performerCatalogPath) ? readFileSync(performerCatalogPath, "utf8") : "";
+const permanentPerformerRoute = existsSync(permanentPerformerRoutePath) ? readFileSync(permanentPerformerRoutePath, "utf8") : "";
+const externalCategoryRoute = existsSync(externalCategoryRoutePath) ? readFileSync(externalCategoryRoutePath, "utf8") : "";
+const externalCategoryIndex = existsSync(externalCategoryIndexPath) ? readFileSync(externalCategoryIndexPath, "utf8") : "";
+const externalCategoryComponent = existsSync(externalCategoryComponentPath) ? readFileSync(externalCategoryComponentPath, "utf8") : "";
+check("checked-in category snapshot has unique complete entries", categorySnapshot.count === categorySnapshot.categories.length && categorySnapshot.categories.length > 0 && new Set(categorySnapshot.categories.map((category) => category.id)).size === categorySnapshot.categories.length && new Set(categorySnapshot.categories.map((category) => category.slug)).size === categorySnapshot.categories.length && categorySnapshot.categories.every((category) => category.name && category.slug && category.url));
+check("snapshot preserves the API slugs for BBW and Teen", categorySnapshot.categories.some((category) => category.slug === "bbw") && categorySnapshot.categories.some((category) => category.name === "Teen" && category.slug === "teens"));
+check("checked-in performer snapshot has 100 unique complete entries", checkedInPerformerSnapshot.count === 100 && performerRecords.length === 100 && new Set(performerRecords.map((performer) => performer.id)).size === 100 && performerRecords.every((performer) => Number.isInteger(performer.id) && performer.id > 0 && performer.name && performer.url && (performer.gender === "female" || performer.gender === "male") && Number.isInteger(performer.videos) && Number.isInteger(performer.photos)));
+check("performer snapshot preserves the first two live directory pages", performerRecords[0]?.id === 3465 && performerRecords[0]?.name === "Angela White" && performerRecords.at(-1)?.id === 36497 && performerRecords.at(-1)?.name === "Angel Youngs");
+check("performer catalog validates data and provides permanent/query link helpers", performerCatalog.includes("validatePerformerSnapshot") && performerCatalog.includes("epornerPerformerPath") && performerCatalog.includes("epornerPerformerHref") && performerCatalog.includes("getEpornerPerformerById"));
+check("permanent performer route generates every checked-in static param", permanentPerformerRoute.includes("generateStaticParams") && permanentPerformerRoute.includes("getEpornerPerformers") && permanentPerformerRoute.includes("dynamicParams = false"));
+check("permanent performer route has specific metadata and server JSON-LD", permanentPerformerRoute.includes("generateMetadata") && permanentPerformerRoute.includes("canonical: path") && permanentPerformerRoute.includes("openGraph: { url: siteUrlForPath(path)") && permanentPerformerRoute.includes('"@type": "Person"') && permanentPerformerRoute.includes("initialPerformer={performer}"));
+check("query performer route remains available", existsSync(pornstarProfilePagePath) && readFileSync(pornstarProfilePagePath, "utf8").includes("index: true") && pornstarProfileComponent.includes("function profileFromQuery(params: URLSearchParams): PerformerProfile"));
+check("permanent external category route generates every static param", externalCategoryRoute.includes("generateStaticParams") && externalCategoryRoute.includes("getEpornerCategories") && externalCategoryRoute.includes("dynamicParams = false"));
+check("external category index links permanent category pages", externalCategoryIndex.includes("getEpornerCategories") && externalCategoryIndex.includes("epornerCategoryPath(category.slug)"));
+check("category browse view filters by category and keeps media age-gated", externalCategoryComponent.includes("query: category.name") && externalCategoryComponent.includes("AgeConfirmationPrompt") && externalCategoryComponent.includes("requestId !== requestIdRef.current"));
+check("Discover category links use the permanent route helper", browser.includes("epornerCategoryHref") && browser.includes("getEpornerCategoryByName"));
+check("shared cards link known related categories to permanent pages", videoCard.includes("epornerCategoryHref(relatedCategory)"));
+check("video detail accepts safe external category return paths", detailComponent.includes('startsWith("/discover/external/category/")'));
+check("shared video card includes the reference metadata and actions", videoCard.includes("HD · 60 FPS") && videoCard.includes("video.length_min ||") && videoCard.includes("formatVideoCardViews") && videoCard.includes("Unrated") && videoCard.includes("More like this") && videoCard.includes("aria-pressed={saved}"));
+check("video searches request quality and category metadata", browser.includes('fields: ["categories", "quality"]') && detailComponent.includes('fields: ["categories", "quality"]'));
 check("Discover links to a paginated performer directory", existsSync(pornstarPagePath) && pornstarComponent.includes("listPornstars({ page: targetPage"));
-check("performer profiles show API details and fetch performer-tagged videos", existsSync(pornstarProfilePagePath) && pornstarProfileComponent.includes("fields: [\"pornstars\"]") && pornstarProfileComponent.includes("performer.photos"));
-check("performer profile videos open on the internal video player", pornstarProfileComponent.includes("/discover/video/?") && pornstarProfileComponent.includes("Watch here"));
-check("performer video preview images stay age-gated", pornstarProfileComponent.includes("AgeGatedThumbnail") && pornstarProfileComponent.includes("AgeConfirmationPrompt"));
+check("performer profiles show API details and fetch performer-tagged videos", existsSync(pornstarProfilePagePath) && pornstarProfileComponent.includes("fields: [\"pornstars\", \"categories\", \"quality\"]") && pornstarProfileComponent.includes("performer.photos"));
+check("performer profile videos open on the internal video player", pornstarProfileComponent.includes("/discover/video/?") && pornstarProfileComponent.includes("EpornerVideoCard"));
+check("performer video preview images stay age-gated", pornstarProfileComponent.includes("EpornerVideoCard") && pornstarProfileComponent.includes("ageConfirmed={ageConfirmed}") && pornstarProfileComponent.includes("AgeConfirmationPrompt"));
 check("performer directory is linked from Discover", curatedIndexComponent.includes("/discover/pornstars/"));
-check("performer profile documents API photo-gallery limitation", pornstarProfileComponent.includes("no photo URLs or gallery endpoint"));
+check("performer profile explains the derived listing-image gallery", pornstarProfileComponent.includes("not an official performer photo album") && pornstarProfileComponent.includes("EpornerPerformerGallery"));
+check("performer directory resolves exact-ID thumbnails only after consent", pornstarComponent.includes("resolvePerformerImages") && pornstarComponent.includes("ageConfirmed") && pornstarComponent.includes("AgeGatedImage"));
+check("performer media rejects unrelated search results", performerMedia.includes("matchesPerformer") && !performerMedia.includes("rows[0]"));
+check("performer gallery loads bounded sampled frames", pornstarProfileComponent.includes("loadGalleryFrames") && performerMedia.includes("limit = 6") && performerMedia.includes("concurrency = 3"));
+check("performer gallery images use the age gate and lightbox", performerGallery.includes("AgeGatedImage") && performerGallery.includes("disabled={!ageConfirmed}") && performerGallery.includes("role=\"dialog\""));
 check("video detail allows returning to performer profile", detailComponent.includes("/discover/pornstars/profile/"));
 check("video detail links featured performers to their on-site profiles", detailComponent.includes("video.pornstars.slice(0, 8)") && detailComponent.includes("performerProfileHref(performer)"));
 check("performer profiles accept safe API performer references from video pages", pornstarProfileComponent.includes("function profileFromQuery(params: URLSearchParams): PerformerProfile") && pornstarProfileComponent.includes("sourceProfileUrl(params.get(\"source\"))"));
@@ -124,6 +167,8 @@ const pageHeadingComponents = [
   detailComponent,
   readFileSync(path.join(root, "src/components/discover/CuratedCategoryPage.tsx"), "utf8"),
   readFileSync(path.join(root, "src/components/discover/CuratedVideoPage.tsx"), "utf8"),
+  externalCategoryIndex,
+  externalCategoryComponent,
 ];
 check("Discover page components use one main H1 each", pageHeadingComponents.every((source) => (source.match(/<h1\b/g) ?? []).length === 1));
 check("performer profile has a main H1 in loading, error, and loaded states", (pornstarProfileComponent.match(/<h1\b/g) ?? []).length === 3 && pornstarProfileComponent.includes("{performer.name}</h1>"));
@@ -144,7 +189,7 @@ check("Load more appends and deduplicates results", browser.includes("Load more 
 check("Discover return state stores category, sort, and scroll in URL/session state", browser.includes("DISCOVER_RETURN_KEY") && browser.includes("scrollY") && browser.includes("params.set(\"order\", nextOrder)"));
 check("saved videos use browser localStorage with a device-storage notice", existsSync(savedVideosPath) && readFileSync(savedVideosPath, "utf8").includes("window.localStorage") && browser.includes("stored on this device only"));
 check("manual Play next is offered without autoplay", detailComponent.includes("Play next") && !detailComponent.includes("setTimeout(() =>"));
-check("thumbnail rendering remains age-gated", browser.includes("ageConfirmed && video.default_thumb") && detailComponent.includes("ageConfirmed && related.default_thumb"));
+check("thumbnail rendering remains age-gated", videoCard.includes("ageConfirmed && thumbnail") && videoCard.includes('referrerPolicy="no-referrer"') && browser.includes("ageConfirmed={ageConfirmed}") && detailComponent.includes("ageConfirmed={ageConfirmed}"));
 check("Discover page exists", existsSync(pagePath));
 check("Discover view exists", existsSync(viewPath));
 const page = readFileSync(pagePath, "utf8");
@@ -156,6 +201,7 @@ const robots = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
 check("robots.txt allows Discover crawling", !robots.includes('disallow: "/discover/"'));
 const sitemap = readFileSync(path.join(root, "src/app/sitemap.ts"), "utf8");
 check("Discover is included in the sitemap", sitemap.includes("getDiscoverVideos()") && sitemap.includes("/discover/video/${video.slug}/"));
+check("main sitemap includes the external category index and permanent entries", sitemap.includes("getEpornerCategories") && sitemap.includes("/discover/external/category/") && sitemap.includes("epornerCategoryPath"));
 const generatorPath = path.join(root, "scripts/generate-discover-sitemaps.mjs");
 const performerSnapshotPath = path.join(root, "scripts/snapshot-eporner-performers.mjs");
 check("site-owned sitemap generator exists", existsSync(generatorPath));
@@ -174,7 +220,7 @@ const videoSitemap = buildVideoSitemap({
     categories: ["Sample & category"],
   }],
 });
-check("video sitemap includes escaped site-owned metadata", videoSitemap.includes("A &lt;title&gt; &amp; &quot;quote&quot;") && videoSitemap.includes("Sample &amp; category"));
+check("video sitemap includes escaped site-owned metadata", videoSitemap.includes("A &lt;title&gt; &amp; &quot;quote&quot;") && videoSitemap.includes("Curated description &amp; category"));
 check("video sitemap includes a first-party detail page URL", videoSitemap.includes("https://nova.hyper.co.ke/discover/video/sample-video/"));
 const categorySitemapData = buildSitemapData({
   siteUrl: "https://nova.hyper.co.ke",
@@ -187,10 +233,10 @@ const packageJson = JSON.parse(readFileSync(path.join(root, "package.json"), "ut
 check("site-owned sitemap generator runs before build", packageJson.scripts.prebuild?.includes("generate-discover-sitemaps"));
 const robotsContent = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
 check("robots.txt explicitly allows the Discover directory and profile paths", robotsContent.includes('"/discover/"') && robotsContent.includes('"/discover/pornstars/"'));
-check("robots.txt advertises the standard and video sitemaps", robotsContent.includes("/sitemap.xml") && robotsContent.includes("/video-sitemap.xml"));
+check("robots.txt advertises the standard sitemap and conditionally advertises the video sitemap", robotsContent.includes("/sitemap.xml") && robotsContent.includes("hasVideoSitemap") && robotsContent.includes("/video-sitemap.xml"));
 check("performer directory and profile metadata are indexable", readFileSync(pornstarPagePath, "utf8").includes("index: true") && readFileSync(pornstarProfilePagePath, "utf8").includes("index: true"));
-check("sitemap adds snapshot-derived performer profiles", sitemap.includes("performers?: Array<{ id: number }>") && sitemap.includes("/discover/pornstars/profile/?id=${performer.id}"));
-check("performer sitemap snapshot uses supported API fields and endpoint", existsSync(performerSnapshotPath) && readFileSync(performerSnapshotPath, "utf8").includes('getJson("/pornstars/"') && readFileSync(performerSnapshotPath, "utf8").includes('fields: "pornstars"'));
+check("main sitemap adds checked-in permanent performer profiles", sitemap.includes("getEpornerPerformers()") && sitemap.includes("epornerPerformerPath(performer.id)") && sitemap.includes("url: `${siteUrl}${epornerPerformerPath(performer.id)}`") && !sitemap.includes("/discover/pornstars/profile/?id="));
+check("performer snapshot uses checked-in records and only refreshes related videos", existsSync(performerSnapshotPath) && readFileSync(performerSnapshotPath, "utf8").includes("data/eporner-performers.json") && readFileSync(performerSnapshotPath, "utf8").includes('getJson("/video/search/"') && !readFileSync(performerSnapshotPath, "utf8").includes('getJson("/pornstars/"'));
 check("performer sitemap does not fabricate photo URLs", !readFileSync(performerSnapshotPath, "utf8").includes("photoUrl") && !readFileSync(performerSnapshotPath, "utf8").includes("galleryUrl"));
 
 // 5. Optional live smoke test.

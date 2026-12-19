@@ -82,7 +82,7 @@ export default function CuratedVideoPage({ video }: { video: DiscoverVideo }) {
             <h2 id="related-curated-videos" className="text-xl font-black text-white">Related curated videos</h2>
             <p className="mt-1 text-sm text-slate-400">More site catalog pages in related categories.</p>
           </div>
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {relatedVideos.map((related) => <CuratedVideoCard key={related.slug} video={related} />)}
           </div>
         </section>

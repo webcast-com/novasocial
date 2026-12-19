@@ -18,6 +18,7 @@ const curatedVideoPage = read("src/components/discover/CuratedVideoPage.tsx");
 const discoverIndex = read("src/components/discover/CuratedDiscoverIndex.tsx");
 const rootLayout = read("src/app/layout.tsx");
 const media = read("src/components/discover/AgeGatedMedia.tsx");
+const curatedCard = read("src/components/discover/CuratedVideoCard.tsx");
 const sitemap = read("src/app/sitemap.ts");
 const importer = read("scripts/import-discover-catalog.mjs");
 const generator = read("scripts/generate-discover-sitemaps.mjs");
@@ -40,8 +41,9 @@ check("Discover static page metadata declares og:url", ["src/app/(app)/discover/
 check("Discover index and category pages emit BreadcrumbList JSON-LD", discoverIndex.includes("breadcrumbListJsonLd") && categoryPage.includes("breadcrumbListJsonLd"));
 check("category pages are generated and link curated records", generator.includes("const categories = new Map()") && generator.includes("CuratedCategoryPage") && categoryPage.includes("CuratedVideoCard"));
 check("thumbnails render only after age confirmation", media.includes("localStorage.getItem(AGE_KEY)") && media.includes("confirmed ? (") && media.includes("<img src={src}"));
+check("curated cards use the shared visual treatment and age-gated images", curatedCard.includes("eporner-video-card") && curatedCard.includes("AgeGatedImage") && curatedCard.includes("More like this") && !curatedCard.includes("<img src={video.thumbnailUrl}"));
 check("embedded playback only renders after age confirmation", media.includes("if (!confirmed)") && media.includes("<iframe"));
-check("site sitemap uses only site-owned category and video routes", sitemap.includes("getDiscoverCategories()") && sitemap.includes("getDiscoverVideos()") && sitemap.includes("/discover/category/${category.slug}/"));
+check("site sitemap includes curated category and video routes", sitemap.includes("getDiscoverCategories()") && sitemap.includes("getDiscoverVideos()") && sitemap.includes("/discover/category/${category.slug}/"));
 check("curated category and video pages link into the performer directory", categoryPage.includes("/discover/pornstars/") && curatedVideoPage.includes("/discover/pornstars/"));
 check("sitemap generator does not request external catalog APIs", !generator.includes("fetch("));
 
@@ -60,7 +62,7 @@ const testRecord = {
 };
 const xml = buildVideoSitemap({ siteUrl: "https://nova.hyper.co.ke", videos: [testRecord] });
 check("generated video sitemap points to the first-party page", xml.includes("https://nova.hyper.co.ke/discover/video/curated-example/"));
-check("generated video sitemap escapes curated metadata", xml.includes("A &lt;title&gt; &amp; &quot;quoted&quot;") && xml.includes("Sample &amp; category"));
+check("generated video sitemap escapes curated metadata", xml.includes("A &lt;title&gt; &amp; &quot;quoted&quot;") && xml.includes("Curated description &amp; details."));
 check("video sitemap uses a neutral thumbnail until age confirmation", xml.includes("/discover-preview-gated.svg") && !xml.includes("media.example.test/thumb.jpg"));
 const routes = buildSitemapData({
   siteUrl: "https://nova.hyper.co.ke",
@@ -68,13 +70,16 @@ const routes = buildSitemapData({
   videos: [testRecord],
   performers: [{ id: 4211 }],
 });
-check("sitemap generator emits own category, video, and performer URLs", routes.categoryUrls[0]?.url === "https://nova.hyper.co.ke/discover/category/sample-category/" && routes.videoUrls[0] === "https://nova.hyper.co.ke/discover/video/curated-example/" && routes.performerUrls[0] === "https://nova.hyper.co.ke/discover/pornstars/profile/?id=4211");
+check("sitemap generator emits own category, video, and permanent performer URLs", routes.categoryUrls[0]?.url === "https://nova.hyper.co.ke/discover/category/sample-category/" && routes.videoUrls[0] === "https://nova.hyper.co.ke/discover/video/curated-example/" && routes.performerUrls[0] === "https://nova.hyper.co.ke/discover/pornstars/profile/4211/");
 const externalVideoXml = buildVideoSitemap({
   siteUrl: "https://nova.hyper.co.ke",
   videos: [{ ...testRecord, slug: undefined, pagePath: "/discover/video/?id=AbCdEf12345" }],
 });
 check("external performer videos can enter video sitemap by internal player URL", externalVideoXml.includes("https://nova.hyper.co.ke/discover/video/?id=AbCdEf12345"));
-check("video sitemap output artifact is present", existsSync(path.join(root, "public/video-sitemap.xml")));
+check("empty video catalogs do not produce an empty urlset", buildVideoSitemap({ videos: [] }) === "");
+check("incomplete video entries are not emitted", buildVideoSitemap({ videos: [{ ...testRecord, playerUrl: undefined }] }) === "");
+const videoSitemapPath = path.join(root, "public/video-sitemap.xml");
+check("published video sitemap is absent or contains URL entries", !existsSync(videoSitemapPath) || read("public/video-sitemap.xml").includes("<url>"));
 
 if (failures) process.exit(1);
 console.log("\nAll curated Discover catalog checks passed.");

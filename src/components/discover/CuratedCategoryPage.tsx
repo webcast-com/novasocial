@@ -20,7 +20,7 @@ export default function CuratedCategoryPage({ category }: { category: DiscoverCa
         <p className="mt-2 text-sm leading-relaxed text-slate-300">{description}</p>
         <p className="mt-3 text-xs font-bold text-slate-400">{category.videos.length.toLocaleString()} {category.videos.length === 1 ? "video page" : "video pages"}</p>
       </header>
-      <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+      <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
         {category.videos.map((video) => <CuratedVideoCard key={video.slug} video={video} />)}
       </div>
       <nav aria-label="Related Discover sections" className="flex flex-wrap items-center gap-3 border-t border-slate-800 pt-4 text-sm">

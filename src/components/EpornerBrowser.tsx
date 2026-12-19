@@ -2,15 +2,10 @@
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
-import { motion } from "framer-motion";
 import {
   Search,
-  Play,
-  Eye,
-  Star,
   X,
   Bookmark,
-  BookmarkCheck,
   Share2,
   ChevronLeft,
   ChevronRight,
@@ -19,6 +14,7 @@ import {
   Loader2,
   Film,
 } from "lucide-react";
+import EpornerVideoCard from "@/components/EpornerVideoCard";
 import GlassCard from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/Skeleton";
 import {
@@ -30,6 +26,7 @@ import {
 } from "@/lib/eporner/client";
 import { AGE_CONFIRM_EVENT, AGE_KEY, DISCOVER_RETURN_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
+import { epornerCategoryHref, getEpornerCategoryByName } from "@/lib/eporner/category-catalog";
 import { getSavedVideos, toggleSavedVideo, type SavedEpornerVideo } from "@/lib/eporner/saved-videos";
 import type { EpornerCategory, EpornerSearchOrder, EpornerVideo } from "@/lib/eporner/types";
 
@@ -131,7 +128,7 @@ export default function EpornerBrowser() {
       /* private mode — still show the browser for this session */
     }
     setAgeConfirmed(true);
-    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
+    window.dispatchEvent(new CustomEvent(AGE_CONFIRM_EVENT, { detail: { confirmed: true } }));
   };
 
   const load = useCallback(
@@ -177,6 +174,7 @@ export default function EpornerBrowser() {
           per_page: PER_PAGE,
           thumbsize: "medium",
           thumbs: "default",
+          fields: ["categories", "quality"],
         });
         if (requestId !== requestIdRef.current) return;
         const nextVideos = append || preserveCachedPages
@@ -352,18 +350,8 @@ export default function EpornerBrowser() {
   };
 
   const categoryHref = (categoryName: string) => {
-    const params = new URLSearchParams({ q: categoryName });
-    if (order !== "latest") params.set("order", order);
-    return `/discover/?${params.toString()}`;
-  };
-
-  const pickCategory = (category: EpornerCategory) => {
-    setQuery(category.name);
-    setSubmittedQuery(category.name);
-    setShowCategoryPicker(false);
-    setCategorySearch("");
-    syncBrowseUrl(category.name, order, 1);
-    void load(category.name, order, 1);
+    const category = getEpornerCategoryByName(categoryName);
+    return category ? epornerCategoryHref(category) : `/discover/?q=${encodeURIComponent(categoryName)}`;
   };
 
   return (
@@ -419,7 +407,7 @@ export default function EpornerBrowser() {
                   /* ignore */
                 }
                 setAgeConfirmed(false);
-                window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
+                window.dispatchEvent(new CustomEvent(AGE_CONFIRM_EVENT, { detail: { confirmed: false } }));
               }}
               className="inline-flex items-center justify-center gap-2 rounded-xl border border-slate-700 bg-slate-950/50 px-3.5 py-2.5 text-sm font-bold text-slate-300 transition hover:border-slate-500 hover:bg-slate-900 hover:text-white"
             >
@@ -520,7 +508,6 @@ export default function EpornerBrowser() {
                 <Link
                   key={category.id}
                   href={categoryHref(category.name)}
-                  onClick={() => pickCategory(category)}
                   aria-current={submittedQuery === category.name ? "page" : undefined}
                   className={`shrink-0 snap-start rounded-full border px-3 py-1.5 text-xs font-semibold transition-all focus-visible:outline-none focus-visible:ring-2 ${getCategoryChipClasses(
                     category.id,
@@ -555,7 +542,7 @@ export default function EpornerBrowser() {
                 {categories.filter((category) => category.name.toLowerCase().includes(categorySearch.trim().toLowerCase())).length > 0 ? (
                   <div className="grid grid-cols-2 gap-2 sm:grid-cols-3 lg:grid-cols-4">
                     {categories.filter((category) => category.name.toLowerCase().includes(categorySearch.trim().toLowerCase())).map((category) => (
-                      <Link key={category.id} href={categoryHref(category.name)} onClick={() => pickCategory(category)} className={`rounded-full border px-3 py-2 text-center text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${getCategoryChipClasses(category.id, submittedQuery === category.name)}`}>
+                      <Link key={category.id} href={categoryHref(category.name)} className={`rounded-full border px-3 py-2 text-center text-xs font-semibold transition focus-visible:outline-none focus-visible:ring-2 ${getCategoryChipClasses(category.id, submittedQuery === category.name)}`}>
                         {category.name}
                       </Link>
                     ))}
@@ -609,11 +596,11 @@ export default function EpornerBrowser() {
         </div>
       )}
       {loading && videos.length === 0 ? (
-        <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+        <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
           {Array.from({ length: 8 }).map((_, index) => (
-            <div key={index} className="space-y-3 rounded-2xl border border-slate-800 bg-slate-900/55 p-2.5 sm:p-3.5">
-              <Skeleton className="w-full aspect-video rounded-2xl" />
-              <Skeleton className="w-full h-4" />
+            <div key={index} className="space-y-3">
+              <Skeleton className="w-full aspect-video rounded-xl" />
+              <Skeleton className="w-full h-3" />
               <Skeleton className="w-2/3 h-3" />
             </div>
           ))}
@@ -646,69 +633,17 @@ export default function EpornerBrowser() {
               <Loader2 className="mr-2 inline h-3.5 w-3.5 animate-spin" /> Refreshing results — keeping the last loaded videos visible.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+          <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
             {videos.map((video) => (
-              <motion.div
+              <EpornerVideoCard
                 key={video.id}
-                layout
-                initial={{ opacity: 0, y: 10 }}
-                animate={{ opacity: 1, y: 0 }}
-                transition={{ duration: 0.25 }}
-                className="group relative rounded-2xl border border-slate-800 bg-slate-900/55 p-2.5 text-left shadow-md shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:border-indigo-400/50 hover:bg-slate-900 sm:p-3.5"
-              >
-                <Link
-                  href={videoDetailHref(video.id)}
-                  onClick={saveBrowsePosition}
-                  aria-label={`Open video: ${video.title}`}
-                  className="block rounded-xl focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
-                >
-                <div className="relative aspect-video rounded-2xl overflow-hidden bg-slate-900 border border-slate-800">
-                  {ageConfirmed && video.default_thumb?.src ? (
-                    // eslint-disable-next-line @next/next/no-img-element
-                    <img
-                      src={video.default_thumb.src}
-                      alt={video.title}
-                      loading="lazy"
-                      className="absolute inset-0 w-full h-full object-cover group-hover:scale-105 transition-transform duration-300"
-                    />
-                  ) : (
-                    <div className="absolute inset-0 flex items-center justify-center text-slate-600">
-                      <Film className="w-8 h-8" />
-                    </div>
-                  )}
-                  <span className="absolute inset-0 flex items-center justify-center bg-black/10 transition-colors group-hover:bg-black/40 group-focus-visible:bg-black/40">
-                    <span className="flex h-12 w-12 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-lg transition-transform group-hover:scale-105 group-focus-visible:scale-105">
-                      <Play className="ml-0.5 h-5 w-5 fill-current" />
-                    </span>
-                  </span>
-                  <span className="absolute bottom-2 right-2 px-1.5 py-0.5 rounded-md bg-black/80 text-white text-xs font-bold">
-                    {video.length_min}
-                  </span>
-                </div>
-                <h4 className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-sm font-extrabold leading-snug text-slate-100 transition-colors group-hover:text-indigo-200 sm:mt-3 sm:text-base xl:text-lg">
-                  {video.title}
-                </h4>
-                <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[10px] font-semibold text-slate-400 sm:gap-x-3 sm:text-xs">
-                  <span className="inline-flex items-center gap-1.5">
-                    <Eye className="h-3.5 w-3.5 text-slate-500" /> {formatViews(video.views)}
-                  </span>
-                  <span className="inline-flex items-center gap-1.5">
-                    <Star className="h-3.5 w-3.5 text-amber-400" /> {video.rate}
-                  </span>
-                  <span className="ml-auto hidden text-slate-500 sm:inline">{video.added.slice(0, 10)}</span>
-                </div>
-                </Link>
-                {ageConfirmed && (
-                  <button
-                    onClick={() => toggleSave(video)}
-                    aria-label={savedVideos.some((saved) => saved.id === video.id) ? `Remove ${video.title} from saved videos` : `Save ${video.title} for later`}
-                    title={savedVideos.some((saved) => saved.id === video.id) ? "Remove saved video" : "Save for later"}
-                    className="absolute right-5 top-5 z-10 rounded-lg border border-white/15 bg-slate-950/80 p-2 text-indigo-100 shadow-lg backdrop-blur transition hover:bg-indigo-600"
-                  >
-                    {savedVideos.some((saved) => saved.id === video.id) ? <BookmarkCheck className="h-4 w-4" /> : <Bookmark className="h-4 w-4" />}
-                  </button>
-                )}
-              </motion.div>
+                video={video}
+                href={videoDetailHref(video.id)}
+                ageConfirmed={ageConfirmed}
+                saved={savedVideos.some((saved) => saved.id === video.id)}
+                onToggleSave={toggleSave}
+                onOpen={saveBrowsePosition}
+              />
             ))}
           </div>
 

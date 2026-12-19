@@ -1,11 +1,14 @@
 "use client";
 
-import { useCallback, useEffect, useState } from "react";
+import { Suspense, useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
+import { useRouter, useSearchParams } from "next/navigation";
 import { ArrowLeft, BadgeCheck, Bookmark, BookmarkCheck, CalendarDays, Clock, ExternalLink, Eye, Film, Fingerprint, Loader2, Play, ShieldAlert, Star } from "lucide-react";
+import EpornerVideoCard from "@/components/EpornerVideoCard";
 import GlassCard from "@/components/ui/GlassCard";
 import { AGE_CONFIRM_EVENT, AGE_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
+import { epornerPerformerHref } from "@/lib/eporner/performer-catalog";
 import { getSavedVideos, toggleSavedVideo } from "@/lib/eporner/saved-videos";
 import { EPORNER_TERMS_URL, EpornerError, formatViews, getVideo, searchVideos } from "@/lib/eporner/client";
 import type { EpornerPornstarRef, EpornerVideo } from "@/lib/eporner/types";
@@ -13,11 +16,36 @@ import { brandedSeoTitle } from "@/lib/seo/metadata";
 import { updateLanguageAlternates } from "@/lib/seo/client-metadata";
 
 function performerProfileHref(performer: EpornerPornstarRef): string {
-  const params = new URLSearchParams({ id: String(performer.id), name: performer.name, source: performer.url });
-  return `/discover/pornstars/profile/?${params.toString()}`;
+  return epornerPerformerHref(performer);
 }
 
-export default function EpornerVideoDetail() {
+function routeVideoId(value: string | null): string | null {
+  return value && /^[A-Za-z0-9]{11}$/.test(value) ? value : null;
+}
+
+function routeReturnPath(value: string | null): string | null {
+  if (!value) return null;
+  try {
+    const parsedReturn = new URL(value, window.location.origin);
+    const allowedReturnPath = ["/discover/", "/discover/pornstars/"].includes(parsedReturn.pathname)
+      || parsedReturn.pathname === "/discover/pornstars/profile"
+      || parsedReturn.pathname.startsWith("/discover/pornstars/profile/")
+      || parsedReturn.pathname.startsWith("/discover/category/")
+      || parsedReturn.pathname.startsWith("/discover/external/category/");
+    return parsedReturn.origin === window.location.origin && allowedReturnPath
+      ? `${parsedReturn.pathname}${parsedReturn.search}`
+      : null;
+  } catch {
+    return null;
+  }
+}
+
+function EpornerVideoDetailContent() {
+  const router = useRouter();
+  const searchParams = useSearchParams();
+  const requestedId = searchParams.get("id");
+  const requestedReturn = searchParams.get("from");
+  const videoRequest = useRef(0);
   const [ageConfirmed, setAgeConfirmed] = useState(false);
   const [videoId, setVideoId] = useState<string | null>(null);
   const [returnTo, setReturnTo] = useState<string | null>(null);
@@ -36,40 +64,40 @@ export default function EpornerVideoDetail() {
     } catch {
       setAgeConfirmed(false);
     }
-
-    const params = new URLSearchParams(window.location.search);
-    const requestedId = params.get("id");
-    setVideoId(requestedId && /^[A-Za-z0-9]{11}$/.test(requestedId) ? requestedId : null);
-    const requestedReturn = params.get("from");
-    if (requestedReturn) {
-      try {
-        const parsedReturn = new URL(requestedReturn, window.location.origin);
-        const allowedReturnPath = ["/discover/", "/discover/pornstars/", "/discover/pornstars/profile/"].includes(parsedReturn.pathname)
-          || parsedReturn.pathname.startsWith("/discover/category/");
-        if (parsedReturn.origin === window.location.origin && allowedReturnPath) {
-          setReturnTo(`${parsedReturn.pathname}${parsedReturn.search}`);
-        }
-      } catch {
-        setReturnTo(null);
-      }
-    }
   }, []);
 
-  const loadVideo = useCallback(async () => {
-    if (!videoId) return;
+  // Keep the selected listing in sync with same-route Play next, related-card,
+  // and browser back/forward navigation.
+  useEffect(() => {
+    const nextId = routeVideoId(requestedId);
+    if (nextId !== videoId) videoRequest.current += 1;
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setVideoId(nextId);
+    setReturnTo(routeReturnPath(requestedReturn));
+    if (!nextId) {
+      setVideo(null);
+      setRelatedVideos([]);
+      setRelatedLoading(false);
+      setLoading(false);
+      setError(null);
+    }
+  }, [requestedId, requestedReturn, videoId]);
+
+  const loadVideo = useCallback(async (targetId: string) => {
+    const requestId = ++videoRequest.current;
     setLoading(true);
     setError(null);
     setRelatedVideos([]);
     setRelatedLoading(false);
     try {
-      const result = await getVideo(videoId, { fields: ["categories", "pornstars", "quality"] });
+      const result = await getVideo(targetId, { fields: ["categories", "pornstars", "quality"] });
+      if (requestId !== videoRequest.current) return;
       if (!result) {
         setError("This video could not be found. It may have been removed from the source site.");
         setVideo(null);
         return;
       }
       setVideo(result);
-      setRelatedVideos([]);
       const category = result.categories?.[0];
       if (category) {
         setRelatedLoading(true);
@@ -79,27 +107,37 @@ export default function EpornerVideoDetail() {
           per_page: 9,
           thumbsize: "medium",
           thumbs: "default",
+          fields: ["categories", "quality"],
         })
-          .then((related) => setRelatedVideos(related.videos.filter((item) => item.id !== result.id).slice(0, 8)))
-          .catch(() => setRelatedVideos([]))
-          .finally(() => setRelatedLoading(false));
+          .then((related) => {
+            if (requestId !== videoRequest.current) return;
+            setRelatedVideos(related.videos.filter((item) => item.id !== result.id).slice(0, 8));
+          })
+          .catch(() => {
+            if (requestId === videoRequest.current) setRelatedVideos([]);
+          })
+          .finally(() => {
+            if (requestId === videoRequest.current) setRelatedLoading(false);
+          });
       } else {
         setRelatedLoading(false);
       }
     } catch (err) {
+      if (requestId !== videoRequest.current) return;
       setVideo(null);
       setError(err instanceof EpornerError ? err.message : "Could not load this video right now.");
     } finally {
-      setLoading(false);
+      if (requestId === videoRequest.current) setLoading(false);
     }
-  }, [videoId]);
+  }, []);
 
   useEffect(() => {
     if (!videoId) return;
     // Fetch public video metadata for search engines; the player itself remains age-gated.
     // eslint-disable-next-line react-hooks/set-state-in-effect
-    void loadVideo();
-      }, [loadVideo, videoId]);
+    void loadVideo(videoId);
+    return () => { videoRequest.current += 1; };
+  }, [loadVideo, videoId]);
 
   useEffect(() => {
     if (!video) return;
@@ -169,6 +207,23 @@ export default function EpornerVideoDetail() {
     setSavedVideoIds(toggleSavedVideo(video).map((saved) => saved.id));
   };
 
+  const toggleRelatedSave = (related: EpornerVideo) => {
+    setSavedVideoIds(toggleSavedVideo(related).map((saved) => saved.id));
+  };
+
+  const videoDetailHref = (targetId: string) => {
+    const from = returnTo ?? (video?.categories?.[0]
+      ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}`
+      : "/discover/");
+    const params = new URLSearchParams({ id: targetId, from });
+    return `/discover/video/?${params.toString()}`;
+  };
+
+  const playNext = () => {
+    const next = relatedVideos[0];
+    if (next) router.push(videoDetailHref(next.id));
+  };
+
   const confirmAge = () => {
     try {
       window.localStorage.setItem(AGE_KEY, "1");
@@ -176,7 +231,7 @@ export default function EpornerVideoDetail() {
       // Continue for this session if browser storage is unavailable.
     }
     setAgeConfirmed(true);
-    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
+    window.dispatchEvent(new CustomEvent(AGE_CONFIRM_EVENT, { detail: { confirmed: true } }));
   };
 
   return (
@@ -213,7 +268,7 @@ export default function EpornerVideoDetail() {
           <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-rose-500/10 text-rose-300"><Film className="h-7 w-7" /></div>
           <h2 className="mt-4 text-xl font-black text-white">Video unavailable</h2>
           <p className="mx-auto mt-2 max-w-xl text-sm leading-relaxed text-slate-400">{videoId ? error : "This video link is missing a valid video ID."}</p>
-          {videoId && <button onClick={() => void loadVideo()} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-500">Try again</button>}
+          {videoId && <button onClick={() => void loadVideo(videoId)} className="mt-5 rounded-xl bg-indigo-600 px-4 py-2.5 text-sm font-bold text-white transition hover:bg-indigo-500">Try again</button>}
           <div><Link href="/discover/" className="mt-4 inline-flex items-center gap-2 text-sm font-bold text-indigo-300 hover:text-indigo-200"><ArrowLeft className="h-4 w-4" /> Browse videos</Link></div>
         </GlassCard>
       ) : video ? (
@@ -247,6 +302,7 @@ export default function EpornerVideoDetail() {
             <div className="relative aspect-video w-full bg-black">
               {ageConfirmed ? (
                 <iframe
+                  key={video.id}
                   src={video.embed}
                   title={video.title}
                   className="absolute inset-0 h-full w-full"
@@ -268,12 +324,14 @@ export default function EpornerVideoDetail() {
                 <p className="text-[11px] font-bold uppercase tracking-wider text-indigo-300">Up next{video.categories?.[0] ? ` in ${video.categories[0].name}` : ""}</p>
                 <p className="mt-1 line-clamp-1 text-sm font-semibold text-slate-200">{relatedVideos[0].title}</p>
               </div>
-              <Link
-                href={`/discover/video/?id=${encodeURIComponent(relatedVideos[0].id)}&from=${encodeURIComponent(returnTo ?? (video.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/"))}`}
-                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-indigo-500"
+              <button
+                type="button"
+                onClick={playNext}
+                aria-label={`Play next: ${relatedVideos[0].title}`}
+                className="inline-flex shrink-0 items-center justify-center gap-2 rounded-xl bg-indigo-600 px-4 py-2.5 text-xs font-black text-white transition hover:bg-indigo-500 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400"
               >
                 <Play className="h-3.5 w-3.5 fill-current" /> Play next
-              </Link>
+              </button>
             </div>
           )}
           <section className="space-y-3" aria-label="Video details">
@@ -355,32 +413,16 @@ export default function EpornerVideoDetail() {
                   <Loader2 className="h-4 w-4 animate-spin text-indigo-400" /> Finding similar videos…
                 </div>
               ) : relatedVideos.length > 0 ? (
-                <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3 2xl:grid-cols-4">
+                <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
                   {relatedVideos.map((related) => (
-                    <Link
+                    <EpornerVideoCard
                       key={related.id}
-                      href={`/discover/video/?id=${encodeURIComponent(related.id)}&from=${encodeURIComponent(returnTo ?? (video.categories?.[0] ? `/discover/?q=${encodeURIComponent(video.categories[0].name)}` : "/discover/"))}`}
-                      aria-label={`Open video: ${related.title}`}
-                      className="group rounded-2xl border border-slate-800 bg-slate-900/55 p-2.5 text-left shadow-md shadow-slate-950/20 transition duration-200 hover:-translate-y-0.5 hover:border-indigo-400/50 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400 sm:p-3.5"
-                    >
-                      <div className="relative aspect-video overflow-hidden rounded-xl border border-slate-800 bg-slate-950">
-                        {ageConfirmed && related.default_thumb?.src ? (
-                          // eslint-disable-next-line @next/next/no-img-element
-                          <img src={related.default_thumb.src} alt="" loading="lazy" className="absolute inset-0 h-full w-full object-cover transition-transform duration-300 group-hover:scale-105" />
-                        ) : (
-                          <span className="absolute inset-0 flex items-center justify-center text-slate-600"><Film className="h-8 w-8" /></span>
-                        )}
-                        <span className="absolute inset-0 flex items-center justify-center bg-black/15 transition-colors group-hover:bg-black/40">
-                          <span className="flex h-10 w-10 items-center justify-center rounded-full bg-white/95 text-slate-950 shadow-lg"><Play className="ml-0.5 h-4 w-4 fill-current" /></span>
-                        </span>
-                        <span className="absolute bottom-2 right-2 rounded-md bg-black/80 px-1.5 py-0.5 text-xs font-bold text-white">{related.length_min}</span>
-                      </div>
-                      <h3 className="mt-2.5 line-clamp-2 min-h-[2.5rem] text-sm font-extrabold leading-snug text-slate-100 transition-colors group-hover:text-indigo-200 sm:mt-3 sm:text-base xl:text-lg">{related.title}</h3>
-                      <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1.5 text-[10px] font-semibold text-slate-400 sm:gap-x-3 sm:text-xs">
-                        <span className="inline-flex items-center gap-1.5"><Eye className="h-3.5 w-3.5 text-slate-500" /> {formatViews(related.views)}</span>
-                        <span className="inline-flex items-center gap-1.5"><Star className="h-3.5 w-3.5 text-amber-400" /> {related.rate}</span>
-                      </div>
-                    </Link>
+                      video={related}
+                      href={videoDetailHref(related.id)}
+                      ageConfirmed={ageConfirmed}
+                      saved={savedVideoIds.includes(related.id)}
+                      onToggleSave={toggleRelatedSave}
+                    />
                   ))}
                 </div>
               ) : (
@@ -398,5 +440,19 @@ export default function EpornerVideoDetail() {
         <a href={EPORNER_TERMS_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-300">terms of use</a>.
       </p>
     </div>
+  );
+}
+
+export default function EpornerVideoDetail() {
+  return (
+    <Suspense
+      fallback={(
+        <div className="flex min-h-72 items-center justify-center gap-3 text-sm font-semibold text-slate-300" role="status">
+          <Loader2 className="h-5 w-5 animate-spin text-indigo-400" /> Loading video details…
+        </div>
+      )}
+    >
+      <EpornerVideoDetailContent />
+    </Suspense>
   );
 }

@@ -1,0 +1,14 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" role="img" aria-labelledby="vibepulse-title">
+  <title id="vibepulse-title">VibePulse</title>
+  <defs>
+    <linearGradient id="vibepulse-gradient" x1="8" y1="8" x2="56" y2="56" gradientUnits="userSpaceOnUse">
+      <stop stop-color="#818cf8"/>
+      <stop offset="0.55" stop-color="#6366f1"/>
+      <stop offset="1" stop-color="#4f46e5"/>
+    </linearGradient>
+  </defs>
+  <rect width="64" height="64" rx="16" fill="#020617"/>
+  <rect x="4" y="4" width="56" height="56" rx="14" fill="url(#vibepulse-gradient)"/>
+  <path d="M15 17h11l6 18 6-18h11L36 49h-8L15 17Z" fill="white"/>
+  <path d="M12 32h8l4-6 6 12 5-6h7" fill="none" stroke="#f0abfc" stroke-width="3" stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
