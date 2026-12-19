@@ -4,7 +4,7 @@ import { languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 
 export const metadata: Metadata = {
   title: { absolute: "Performer Directory and Profiles (18+) | VibePulse" },
-  description: "Browse the external performer directory and open on-site profiles with related videos.",
+  description: "Browse the external performer directory and open on-site profiles with related videos and age-gated listing images.",
   openGraph: { url: siteUrlForPath("/discover/pornstars/") },
   alternates: { canonical: "/discover/pornstars/", languages: languageAlternates("/discover/pornstars/") },
   robots: { index: true, follow: true },

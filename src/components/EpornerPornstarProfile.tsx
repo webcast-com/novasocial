@@ -1,10 +1,15 @@
 "use client";
 
-import { useCallback, useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import Link from "next/link";
-import { ArrowLeft, ExternalLink, Film, Images, Loader2, UserRound } from "lucide-react";
-import { AgeConfirmationPrompt, AgeGatedThumbnail } from "@/components/discover/AgeGatedMedia";
-import { EpornerError, formatViews, listPornstars, searchVideos } from "@/lib/eporner/client";
+import { ArrowLeft, ExternalLink, Images, Loader2, UserRound } from "lucide-react";
+import EpornerPerformerGallery from "@/components/EpornerPerformerGallery";
+import EpornerVideoCard from "@/components/EpornerVideoCard";
+import { AgeConfirmationPrompt, AgeGatedImage, useAgeConfirmation } from "@/components/discover/AgeGatedMedia";
+import { EpornerError, getVideo, listPornstars, searchVideos } from "@/lib/eporner/client";
+import { getSavedVideos, toggleSavedVideo } from "@/lib/eporner/saved-videos";
+import { buildPerformerGallery, loadGalleryFrames, matchesPerformer, type PerformerFrame } from "@/lib/eporner/performer-media";
+import { epornerPerformerHref } from "@/lib/eporner/performer-catalog";
 import { breadcrumbListJsonLd, getSiteUrl, serializeJsonLd } from "@/lib/seo/jsonld";
 import { brandedSeoTitle } from "@/lib/seo/metadata";
 import { updateLanguageAlternates } from "@/lib/seo/client-metadata";
@@ -40,12 +45,7 @@ function profileFromQuery(params: URLSearchParams): PerformerProfile | null {
 }
 
 function profileHref(performer: PerformerProfile, directoryPage?: number): string {
-  const params = new URLSearchParams({ id: String(performer.id), name: performer.name, source: performer.url });
-  if (performer.gender) params.set("gender", performer.gender);
-  if (performer.videos !== undefined) params.set("videos", String(performer.videos));
-  if (performer.photos !== undefined) params.set("photos", String(performer.photos));
-  if (directoryPage && directoryPage > 1) params.set("page", String(directoryPage));
-  return `/discover/pornstars/profile/?${params.toString()}`;
+  return epornerPerformerHref(performer, directoryPage);
 }
 
 function videoHref(videoId: string, from: string): string {
@@ -53,17 +53,35 @@ function videoHref(videoId: string, from: string): string {
   return `/discover/video/?${params.toString()}`;
 }
 
-export default function EpornerPornstarProfile() {
-  const [performer, setPerformer] = useState<PerformerProfile | null>(null);
+type PerformerProfileProps = {
+  initialPerformer?: PerformerProfile | null;
+  permanent?: boolean;
+};
+
+export default function EpornerPornstarProfile({ initialPerformer = null, permanent = false }: PerformerProfileProps) {
+  const [performer, setPerformer] = useState<PerformerProfile | null>(initialPerformer);
   const [profileError, setProfileError] = useState<string | null>(null);
   const [videos, setVideos] = useState<EpornerVideo[]>([]);
   const [page, setPage] = useState(1);
   const [totalPages, setTotalPages] = useState(1);
-  const [loadingProfile, setLoadingProfile] = useState(true);
-  const [loadingVideos, setLoadingVideos] = useState(false);
+  const [loadingProfile, setLoadingProfile] = useState(!initialPerformer);
+  const [loadingVideos, setLoadingVideos] = useState(Boolean(initialPerformer));
   const [videoError, setVideoError] = useState<string | null>(null);
   const videoRequest = useRef(0);
   const [directoryPage, setDirectoryPage] = useState(1);
+  const [frames, setFrames] = useState<PerformerFrame[]>([]);
+  const [ageConfirmed] = useAgeConfirmation();
+  const [savedVideoIds, setSavedVideoIds] = useState<string[]>([]);
+
+  useEffect(() => {
+    try {
+      // Saved IDs are browser-only, so read them after hydration.
+      // eslint-disable-next-line react-hooks/set-state-in-effect
+      setSavedVideoIds(getSavedVideos().map((saved) => saved.id));
+    } catch {
+      setSavedVideoIds([]);
+    }
+  }, []);
 
   useEffect(() => {
     const params = new URLSearchParams(window.location.search);
@@ -73,6 +91,8 @@ export default function EpornerPornstarProfile() {
       // eslint-disable-next-line react-hooks/set-state-in-effect
       setDirectoryPage(requestedPage);
     }
+    // A permanent route receives its complete record from the checked-in snapshot.
+    if (initialPerformer) return;
     const directProfile = profileFromQuery(params);
     if (directProfile) {
       // The directory URL carries the API's performer record, so no extra list lookup is needed.
@@ -101,10 +121,11 @@ export default function EpornerPornstarProfile() {
       })
       .finally(() => { if (active) setLoadingProfile(false); });
     return () => { active = false; };
-  }, []);
+  }, [initialPerformer]);
 
   useEffect(() => {
-    if (!performer) return;
+    // Permanent pages receive their metadata and JSON-LD from the server route.
+    if (!performer || permanent) return;
     const siteUrl = getSiteUrl();
     const canonicalUrl = `${siteUrl}/discover/pornstars/profile/?id=${performer.id}`;
     const listedCounts = [
@@ -168,7 +189,7 @@ export default function EpornerPornstarProfile() {
       restoreLanguageAlternates();
       structuredData.remove();
     };
-  }, [performer]);
+  }, [performer, permanent]);
 
   const loadVideos = useCallback(async (targetPage: number, append: boolean) => {
     if (!performer) return;
@@ -183,10 +204,10 @@ export default function EpornerPornstarProfile() {
         order: "most-popular",
         thumbsize: "medium",
         thumbs: "default",
-        fields: ["pornstars"],
+        fields: ["pornstars", "categories", "quality"],
       });
       if (request !== videoRequest.current) return;
-      const matchingVideos = result.videos.filter((video) => video.pornstars?.some((person) => person.id === performer.id));
+      const matchingVideos = result.videos.filter((video) => matchesPerformer(video, performer.id));
       setVideos((current) => append
         ? [...new Map([...current, ...matchingVideos].map((video) => [video.id, video])).values()]
         : matchingVideos);
@@ -212,6 +233,29 @@ export default function EpornerPornstarProfile() {
     if (!loadingVideos && page < totalPages) void loadVideos(page + 1, true);
   };
 
+  const toggleVideoSave = (video: EpornerVideo) => {
+    setSavedVideoIds(toggleSavedVideo(video).map((saved) => saved.id));
+  };
+
+  const gallery = useMemo(
+    () => buildPerformerGallery(videos, frames, { performerId: performer?.id, limit: 30 }),
+    [frames, performer?.id, videos],
+  );
+  const cover = gallery.find((item) => item.kind === "cover")?.src ?? "";
+
+  // Frame detail requests are also consent-gated. Listing metadata may load
+  // earlier, but no remote image is rendered before the visitor confirms 18+.
+  useEffect(() => {
+    if (!ageConfirmed || !performer || videos.length === 0) return;
+    let active = true;
+    void loadGalleryFrames(videos, getVideo, { performerId: performer.id })
+      .then((found) => { if (active) setFrames(found); })
+      .catch(() => {
+        // Thumbnails remain usable when sampled frames cannot be fetched.
+      });
+    return () => { active = false; };
+  }, [ageConfirmed, performer, videos]);
+
   if (loadingProfile) {
     return <div className="mx-auto min-h-64 max-w-6xl space-y-4" role="status"><h1 className="text-2xl font-black text-white">Performer profile</h1><div className="flex items-center justify-center gap-3 text-sm text-slate-300"><Loader2 className="h-5 w-5 animate-spin text-indigo-400" />Loading performer profile…</div></div>;
   }
@@ -228,7 +272,14 @@ export default function EpornerPornstarProfile() {
       </nav>
 
       <header className="flex flex-col gap-5 rounded-3xl border border-indigo-400/20 bg-gradient-to-br from-indigo-950/70 via-slate-950 to-slate-950 p-5 sm:flex-row sm:items-center sm:p-7">
-        <span className="flex h-20 w-20 shrink-0 items-center justify-center rounded-3xl border border-indigo-400/25 bg-indigo-500/10 text-indigo-200"><UserRound className="h-9 w-9" /></span>
+        <span className="relative flex h-20 w-20 shrink-0 items-center justify-center overflow-hidden rounded-3xl border border-indigo-400/25 bg-indigo-500/10 text-indigo-200">
+          <AgeGatedImage
+            src={cover}
+            alt={`${performer.name} — listing thumbnail`}
+            className="h-full w-full object-cover"
+            fallback={<UserRound className="h-9 w-9" />}
+          />
+        </span>
         <div className="min-w-0 flex-1">
           <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">Eporner performer profile · 18+</p>
           <h1 className="mt-1 break-words text-2xl font-black text-white sm:text-3xl">{performer.name}</h1>
@@ -248,15 +299,16 @@ export default function EpornerPornstarProfile() {
           <Images className="mt-0.5 h-5 w-5 shrink-0 text-indigo-300" />
           <div>
             <h2 id="performer-photos" className="font-extrabold text-white">Photo gallery</h2>
-            {performer.photos === undefined ? (
-              <p className="mt-1 text-sm leading-relaxed text-slate-400">A photo count was not included with this video listing. The API exposes no photo URLs or gallery endpoint, so this page cannot display actual photo files. Video preview images below are shown after age confirmation.</p>
-            ) : performer.photos > 0 ? (
-              <p className="mt-1 text-sm leading-relaxed text-slate-400">The API reports {performer.photos.toLocaleString()} photos for this performer, but it exposes no photo URLs or gallery endpoint. This page cannot display those photo files from the documented API. Video preview images below are shown here after age confirmation.</p>
-            ) : (
-              <p className="mt-1 text-sm text-slate-400">The API reports no photos for this profile.</p>
-            )}
+            <p className="mt-1 text-sm leading-relaxed text-slate-400">
+              {performer.photos !== undefined ? `The source index reports ${performer.photos.toLocaleString()} photo sets. ` : ""}
+              The API has no photo URLs or gallery endpoint for an official album. This gallery is derived only from exact performer-tagged listing thumbnails and sampled frames; it is not an official performer photo album.
+            </p>
           </div>
         </div>
+        <div className="mt-4">
+          <EpornerPerformerGallery items={gallery} performerName={performer.name} loading={loadingVideos && videos.length === 0} />
+        </div>
+        <p className="mt-3 text-xs leading-relaxed text-slate-500">Images stay on the provider’s servers and load only after 18+ confirmation. If an image is unavailable, the rest of the gallery remains usable.</p>
       </section>
 
       <section className="space-y-4" aria-labelledby="performer-videos">
@@ -273,12 +325,16 @@ export default function EpornerPornstarProfile() {
           <div className="flex items-center justify-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/50 p-10 text-sm text-slate-300" role="status"><Loader2 className="h-5 w-5 animate-spin text-indigo-400" />Finding videos…</div>
         ) : videos.length > 0 ? (
           <>
-            <div className="grid grid-cols-2 gap-3 sm:gap-4 xl:grid-cols-3">
+            <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">
               {videos.map((video) => (
-                <Link key={video.id} href={videoHref(video.id, profileHref(performer, directoryPage))} aria-label={`Watch ${video.title} on this site`} className="group overflow-hidden rounded-2xl border border-slate-800 bg-slate-900/60 transition hover:border-indigo-400/45 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-                  {video.default_thumb?.src ? <AgeGatedThumbnail src={video.default_thumb.src} alt={video.title} className="aspect-video w-full" /> : <span className="flex aspect-video items-center justify-center bg-slate-950 text-slate-600"><Film className="h-8 w-8" /></span>}
-                  <span className="block p-3.5"><span className="line-clamp-2 min-h-10 text-sm font-extrabold leading-snug text-slate-100 group-hover:text-indigo-200">{video.title}</span><span className="mt-2 flex items-center justify-between text-[11px] text-slate-400"><span>{formatViews(video.views)} views</span><span>{video.length_min}</span></span><span className="mt-3 inline-flex rounded-lg bg-indigo-600 px-3 py-2 text-xs font-black text-white">Watch here</span></span>
-                </Link>
+                <EpornerVideoCard
+                  key={video.id}
+                  video={video}
+                  href={videoHref(video.id, profileHref(performer, directoryPage))}
+                  ageConfirmed={ageConfirmed}
+                  saved={savedVideoIds.includes(video.id)}
+                  onToggleSave={toggleVideoSave}
+                />
               ))}
             </div>
             {page < totalPages && <div className="text-center"><button onClick={loadMore} disabled={loadingVideos} className="inline-flex items-center gap-2 rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-5 py-3 text-sm font-bold text-indigo-100 disabled:opacity-50">{loadingVideos ? <Loader2 className="h-4 w-4 animate-spin" /> : null}Load more videos</button></div>}
@@ -288,7 +344,7 @@ export default function EpornerPornstarProfile() {
         ) : null}
       </section>
 
-      <p className="text-xs leading-relaxed text-slate-500">Performer metadata, counts, and video listings come from the read-only Eporner API. Video playback opens on this site and remains subject to the 18+ gate.</p>
+      <p className="text-xs leading-relaxed text-slate-500">Performer metadata, counts, video listings, and derived images come from the read-only Eporner API. Video playback and image previews remain subject to the 18+ gate.</p>
     </div>
   );
 }

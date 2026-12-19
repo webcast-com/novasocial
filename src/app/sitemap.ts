@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
-import { existsSync, readFileSync } from "node:fs";
-import path from "node:path";
 import { getDiscoverCategories, getDiscoverVideos } from "@/lib/discover/catalog";
+import { epornerCategoryPath, getEpornerCategories } from "@/lib/eporner/category-catalog";
+import { epornerPerformerPath, getEpornerPerformers } from "@/lib/eporner/performer-catalog";
 
 export const dynamic = "force-static";
 
@@ -42,23 +42,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
     priority: 0.7,
   }));
 
-  let externalSnapshot: { generatedAt?: string; performers?: Array<{ id: number }> } = {};
-  const snapshotPath = path.join(process.cwd(), ".generated/eporner-performer-snapshot.json");
-  if (existsSync(snapshotPath)) {
-    try {
-      externalSnapshot = JSON.parse(readFileSync(snapshotPath, "utf8")) as typeof externalSnapshot;
-    } catch {
-      // A stale snapshot must not break the public sitemap.
-    }
-  }
-  const performerProfiles: MetadataRoute.Sitemap = (externalSnapshot.performers ?? [])
-    .filter((performer) => Number.isInteger(performer.id) && performer.id > 0)
-    .map((performer) => ({
-      url: `${siteUrl}/discover/pornstars/profile/?id=${performer.id}`,
-      ...(externalSnapshot.generatedAt ? { lastModified: new Date(externalSnapshot.generatedAt) } : {}),
-      changeFrequency: "monthly",
-      priority: 0.5,
-    }));
+  const performerProfiles: MetadataRoute.Sitemap = getEpornerPerformers().map((performer) => ({
+    url: `${siteUrl}${epornerPerformerPath(performer.id)}`,
+    changeFrequency: "monthly",
+    priority: 0.5,
+  }));
 
-  return [...publicRoutes, ...categories, ...videos, ...performerProfiles];
+  const externalCategories: MetadataRoute.Sitemap = [
+    { url: `${siteUrl}/discover/external/category/`, changeFrequency: "weekly", priority: 0.5 },
+    ...getEpornerCategories().map((category) => ({
+      url: `${siteUrl}${epornerCategoryPath(category.slug)}`,
+      changeFrequency: "weekly" as const,
+      priority: 0.45,
+    })),
+  ];
+
+  return [...publicRoutes, ...categories, ...videos, ...performerProfiles, ...externalCategories];
 }

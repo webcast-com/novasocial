@@ -1,10 +1,10 @@
 "use client";
 
-import { useEffect, useState } from "react";
+import { useEffect, useState, type ReactNode } from "react";
 import { Film, ShieldAlert } from "lucide-react";
 import { AGE_CONFIRM_EVENT, AGE_KEY } from "@/lib/eporner/constants";
 
-function useAgeConfirmation() {
+export function useAgeConfirmation() {
   const [confirmed, setConfirmed] = useState(false);
   useEffect(() => {
     const syncConsent = () => {
@@ -14,12 +14,17 @@ function useAgeConfirmation() {
         setConfirmed(false);
       }
     };
+    const onAgeEvent = (event: Event) => {
+      const confirmed = (event as CustomEvent<{ confirmed?: boolean }>).detail?.confirmed;
+      if (typeof confirmed === "boolean") setConfirmed(confirmed);
+      else syncConsent();
+    };
     // Read consent only after hydration, then listen for consent changes in this tab or another one.
     syncConsent();
-    window.addEventListener(AGE_CONFIRM_EVENT, syncConsent);
+    window.addEventListener(AGE_CONFIRM_EVENT, onAgeEvent);
     window.addEventListener("storage", syncConsent);
     return () => {
-      window.removeEventListener(AGE_CONFIRM_EVENT, syncConsent);
+      window.removeEventListener(AGE_CONFIRM_EVENT, onAgeEvent);
       window.removeEventListener("storage", syncConsent);
     };
   }, []);
@@ -36,7 +41,7 @@ export function AgeConfirmationPrompt({ className = "" }: { className?: string }
       // Consent still applies for this view if browser storage is unavailable.
     }
     setConfirmed(true);
-    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
+    window.dispatchEvent(new CustomEvent(AGE_CONFIRM_EVENT, { detail: { confirmed: true } }));
   };
   return (
     <div className={`flex flex-col gap-3 rounded-2xl border border-rose-500/20 bg-rose-950/20 p-4 sm:flex-row sm:items-center sm:justify-between ${className}`}>
@@ -65,6 +70,47 @@ export function AgeGatedThumbnail({ src, alt, className = "" }: { src: string; a
   );
 }
 
+/**
+ * A small image primitive for performer cards and galleries. Unlike a plain
+ * <img>, this component does not create an image request before consent and
+ * replaces a broken remote image with the supplied fallback.
+ */
+export function AgeGatedImage({
+  src,
+  alt,
+  className = "",
+  fallback,
+}: {
+  src: string;
+  alt: string;
+  className?: string;
+  fallback?: ReactNode;
+}) {
+  const [confirmed] = useAgeConfirmation();
+  const [failedSrc, setFailedSrc] = useState<string | null>(null);
+
+  if (!confirmed || !src || failedSrc === src) {
+    return <>
+      {fallback ?? <span className="flex h-full w-full items-center justify-center text-slate-600" aria-label="Image hidden until age confirmation">
+        <Film className="h-6 w-6" />
+      </span>}
+    </>;
+  }
+
+  return (
+    // eslint-disable-next-line @next/next/no-img-element
+    <img
+      src={src}
+      alt={alt}
+      loading="lazy"
+      decoding="async"
+      referrerPolicy="no-referrer"
+      className={className}
+      onError={() => setFailedSrc(src)}
+    />
+  );
+}
+
 export function AgeGatedPlayer({ playerUrl, title }: { playerUrl?: string; title: string }) {
   const [confirmed, setConfirmed] = useAgeConfirmation();
   const confirmAge = () => {
@@ -74,7 +120,7 @@ export function AgeGatedPlayer({ playerUrl, title }: { playerUrl?: string; title
       // Consent still applies for this page view if browser storage is disabled.
     }
     setConfirmed(true);
-    window.dispatchEvent(new Event(AGE_CONFIRM_EVENT));
+    window.dispatchEvent(new CustomEvent(AGE_CONFIRM_EVENT, { detail: { confirmed: true } }));
   };
 
   if (!playerUrl) {

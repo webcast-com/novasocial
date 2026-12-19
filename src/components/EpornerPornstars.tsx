@@ -3,24 +3,18 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import Link from "next/link";
 import { Film, Loader2, Search, UserRound } from "lucide-react";
-import { AgeConfirmationPrompt } from "@/components/discover/AgeGatedMedia";
+import { AgeConfirmationPrompt, AgeGatedImage, useAgeConfirmation } from "@/components/discover/AgeGatedMedia";
 import GlassCard from "@/components/ui/GlassCard";
-import { EpornerError, listPornstars } from "@/lib/eporner/client";
+import { EpornerError, listPornstars, searchVideos } from "@/lib/eporner/client";
+import { resolvePerformerImages } from "@/lib/eporner/performer-media";
+import { epornerPerformerHref } from "@/lib/eporner/performer-catalog";
 import type { EpornerPornstar, EpornerPornstarList } from "@/lib/eporner/types";
 
 const PER_PAGE = 48;
+const IMAGE_CONCURRENCY = 4;
 
 function profileHref(person: EpornerPornstar, page: number): string {
-  const params = new URLSearchParams({
-    id: String(person.id),
-    name: person.name,
-    gender: person.gender,
-    videos: String(person.videos),
-    photos: String(person.photos),
-    source: person.url,
-    page: String(page),
-  });
-  return `/discover/pornstars/profile/?${params.toString()}`;
+  return epornerPerformerHref(person, page);
 }
 
 export default function EpornerPornstars() {
@@ -29,12 +23,15 @@ export default function EpornerPornstars() {
   const [filter, setFilter] = useState("");
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
+  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
+  const [ageConfirmed] = useAgeConfirmation();
   const requestId = useRef(0);
 
   const loadPage = useCallback(async (targetPage: number) => {
     const request = ++requestId.current;
     setLoading(true);
     setError(null);
+    setThumbnails({});
     try {
       const data = await listPornstars({ page: targetPage, per_page: PER_PAGE });
       if (request !== requestId.current) return;
@@ -58,6 +55,23 @@ export default function EpornerPornstars() {
     return () => { requestId.current += 1; };
   }, [loadPage]);
 
+  // Metadata can load before consent, but picture searches and image requests
+  // wait for the same 18+ confirmation used by the rest of Discover.
+  useEffect(() => {
+    if (!ageConfirmed || !result) return;
+    let active = true;
+    const people = result.pornstars;
+    void resolvePerformerImages(people, searchVideos, {
+      limit: people.length,
+      concurrency: IMAGE_CONCURRENCY,
+    }).then((resolved) => {
+      if (active) setThumbnails(Object.fromEntries(resolved));
+    }).catch(() => {
+      // A failed picture lookup leaves the initials/icon fallback in place.
+    });
+    return () => { active = false; };
+  }, [ageConfirmed, result]);
+
   const changePage = (nextPage: number) => {
     const safePage = Math.min(Math.max(nextPage, 1), result?.total_pages ?? 1);
     const params = new URLSearchParams();
@@ -74,7 +88,7 @@ export default function EpornerPornstars() {
       <header className="rounded-3xl border border-indigo-400/20 bg-gradient-to-br from-indigo-950/70 via-slate-950 to-slate-950 p-5 sm:p-7">
         <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">External Eporner directory · 18+</p>
         <h1 className="mt-1 text-2xl font-black text-white sm:text-3xl">Performer directory</h1>
-        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">Browse performer profiles, reported video/photo counts, and related videos. Videos and previews open within VibePulse; source metadata is supplied by Eporner.</p>
+        <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">Browse performer profiles, reported video/photo counts, related videos, and listing-image previews. Videos and previews open within VibePulse; source metadata is supplied by Eporner.</p>
       </header>
       <nav aria-label="Discover navigation" className="flex flex-wrap items-center gap-3 text-sm">
         <Link href="/discover/" className="font-semibold text-indigo-200 hover:text-white">Explore all Discover videos</Link>
@@ -103,7 +117,14 @@ export default function EpornerPornstars() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 xl:grid-cols-3">
           {visiblePeople.map((person) => (
             <Link key={person.id} href={profileHref(person, page)} className="group flex min-w-0 items-center gap-3 rounded-2xl border border-slate-800 bg-slate-900/60 p-4 transition hover:border-indigo-400/45 hover:bg-slate-900 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-indigo-400">
-              <span className="flex h-12 w-12 shrink-0 items-center justify-center rounded-2xl border border-indigo-400/20 bg-indigo-500/10 text-indigo-200"><UserRound className="h-5 w-5" /></span>
+              <span className="relative flex h-16 w-16 shrink-0 items-center justify-center overflow-hidden rounded-2xl border border-indigo-400/20 bg-indigo-500/10 text-indigo-200">
+                <AgeGatedImage
+                  src={thumbnails[String(person.id)] ?? ""}
+                  alt={`${person.name} — listing thumbnail`}
+                  className="h-full w-full object-cover"
+                  fallback={<UserRound className="h-6 w-6" />}
+                />
+              </span>
               <span className="min-w-0 flex-1">
                 <span className="block truncate font-extrabold text-white group-hover:text-indigo-200">{person.name}</span>
                 <span className="mt-1 block text-[11px] font-semibold capitalize text-slate-500">{person.gender}</span>
@@ -122,7 +143,7 @@ export default function EpornerPornstars() {
           <button onClick={() => changePage(page + 1)} disabled={page >= result.total_pages || loading} className="rounded-xl border border-indigo-400/25 bg-indigo-500/10 px-4 py-2.5 text-sm font-bold text-indigo-100 disabled:opacity-40">Next</button>
         </nav>
       )}
-      <p className="text-xs leading-relaxed text-slate-500">The directory provides performer names and counts. Individual photo files are not included in this API response; video preview images remain age-gated.</p>
+      <p className="text-xs leading-relaxed text-slate-500">Performer pictures are listing thumbnails, not official profile photos. They are matched by performer ID and load only after 18+ confirmation; unresolved cards keep the icon fallback.</p>
     </div>
   );
 }

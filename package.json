@@ -13,6 +13,7 @@
     "test:e2e": "node scripts/e2e-client-layer.mjs",
     "test:realtime": "node scripts/test-realtime-subscription.mjs",
     "test:eporner": "node scripts/test-eporner-api.mjs",
+    "test:performer-media": "node scripts/test-performer-media.mjs",
     "test:discover": "node scripts/test-discover-catalog.mjs"
   },
   "dependencies": {

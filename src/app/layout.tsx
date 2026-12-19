@@ -39,6 +39,20 @@ export const viewport: Viewport = {
 
 export const metadata: Metadata = {
   applicationName: "VibePulse",
+  icons: {
+    icon: [
+      { url: "/favicon.ico", sizes: "32x32" },
+      { url: "/favicon.svg", type: "image/svg+xml" },
+    ],
+    apple: [{ url: "/apple-touch-icon.png", sizes: "180x180" }],
+  },
+  manifest: "/manifest.json",
+  appleWebApp: {
+    capable: true,
+    statusBarStyle: "default",
+    title: "VibePulse",
+  },
+  formatDetection: { telephone: false, email: false, address: false },
   alternates: { languages: languageAlternates("/") },
   title: {
     default: "Community Activity Feed and Rewards Platform | VibePulse",
@@ -115,16 +129,8 @@ export default function RootLayout({ children }: { children: ReactNode }) {
     <html lang="en">
       <head>
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteIdentityJsonLd }} />
-        <meta charSet="UTF-8" />
-        <meta name="theme-color" content="#4f46e5" />
-        <meta name="mobile-web-app-capable" content="yes" />
-        <meta name="apple-mobile-web-app-capable" content="yes" />
         <meta name="msapplication-TileColor" content="#4f46e5" />
-        <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-        <meta name="format-detection" content="telephone=no, email=no, address=no" />
-        <link rel="icon" type="image/svg+xml" href="/favicon.svg" />
-        <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
-        <link rel="manifest" href="/manifest.json" />
+        <meta name="apple-mobile-web-app-capable" content="yes" />
       </head>
       <body className="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-600 selection:text-white">
         {children}
