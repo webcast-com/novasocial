@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import Image from "next/image";
 import { PostItem, User } from "@/types";
 import { 
   MessageSquare, 
@@ -501,9 +502,11 @@ export default function CommunityStream({
                 {/* Author & Header */}
                 <div className="flex items-start justify-between gap-4">
                   <div className="flex items-center gap-3.5">
-                    <img
+                    <Image
                       src={post.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${post.authorUsername}`}
                       alt={post.authorName}
+                      width={44}
+                      height={44}
                       className="w-11 h-11 rounded-full object-cover border border-slate-600 shadow-sm"
                     />
                     <div>
@@ -541,7 +544,7 @@ export default function CommunityStream({
                   {/* Rich Media: Image Upload */}
                   {(post.mediaType === "image" || (!post.mediaType && post.mediaUrl)) && post.mediaUrl && (
                     <div className="mt-4 rounded-2xl overflow-hidden border border-slate-700/80 bg-slate-950/50 max-h-96">
-                      <img src={post.mediaUrl} alt="Post attachment" className="w-full h-full object-cover max-h-96" />
+                      <Image src={post.mediaUrl} alt="Post attachment" width={1200} height={800} className="w-full h-full object-cover max-h-96" />
                     </div>
                   )}
 
@@ -731,12 +734,14 @@ export default function CommunityStream({
 
                     {/* Comment Input Form */}
                     <div className="flex items-start gap-3">
-                      <img
+                      <Image
                         src={
                           currentUser?.avatarUrl ||
                           `https://api.dicebear.com/7.x/avataaars/svg?seed=${currentUser?.username || "user"}`
                         }
                         alt="my avatar"
+                        width={36}
+                        height={36}
                         className="w-9 h-9 rounded-full object-cover border border-slate-600 flex-shrink-0 mt-1"
                       />
                       <div className="flex-1">
@@ -786,9 +791,11 @@ export default function CommunityStream({
 
                           return (
                             <div key={c.id} className="flex items-start gap-3 p-3.5 rounded-2xl bg-slate-900/80 border border-slate-800/80 text-sm">
-                              <img
+                              <Image
                                 src={c.authorAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${c.authorUsername}`}
                                 alt={c.authorName}
+                                width={32}
+                                height={32}
                                 className="w-8 h-8 rounded-full object-cover border border-slate-600 flex-shrink-0"
                               />
                               <div className="flex-1 min-w-0">

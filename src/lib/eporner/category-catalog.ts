@@ -40,7 +40,9 @@ function validateCategorySnapshot(value: CategorySnapshot): EpornerCategory[] {
   return value.categories;
 }
 
-const categories = validateCategorySnapshot(snapshot);
+// Keep the raw capture intact for API fidelity, but never publish the
+// provider's excluded teen category as a permanent route or sitemap entry.
+const categories = validateCategorySnapshot(snapshot).filter((category) => !["teens", "teen"].includes(category.slug));
 
 export function getEpornerCategories(): EpornerCategory[] {
   return categories;

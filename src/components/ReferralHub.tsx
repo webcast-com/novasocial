@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { User, ReferralItem } from "@/types";
 import { Users, Gift, Copy, Check, Sparkles, Send, Zap, UserPlus, ArrowUpRight, CheckCircle2, Clock } from "lucide-react";
 import { callRpc, listReferrals } from "@/lib/client/api";
@@ -25,8 +25,9 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
   const [inviteName, setInviteName] = useState("");
   const [inviting, setInviting] = useState(false);
 
-  const fetchReferrals = async () => {
-    if (!currentUser) return;
+  const currentUserId = currentUser?.id;
+  const fetchReferrals = useCallback(async () => {
+    if (!currentUserId) return;
     setLoading(true);
     try {
       const data = await listReferrals();
@@ -34,11 +35,11 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
     } finally {
       setLoading(false);
     }
-  };
+  }, [currentUserId]);
 
   useEffect(() => {
-    fetchReferrals();
-  }, [currentUser?.id]);
+    void Promise.resolve().then(fetchReferrals);
+  }, [fetchReferrals]);
 
   const referralLink = typeof window !== "undefined" && currentUser
     ? `${window.location.origin}/join?ref=${currentUser.referralCode}`
@@ -156,7 +157,7 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
             </button>
           </div>
           <p className="mt-2 text-xs text-slate-400">
-            💡 <strong>Sandbox Tip:</strong> Clicking "Simulate Instant Sign-Up" immediately spawns a verified teammate using your invite code and credits your balance!
+            💡 <strong>Sandbox Tip:</strong> Clicking &quot;Simulate Instant Sign-Up&quot; immediately spawns a verified teammate using your invite code and credits your balance!
           </p>
         </div>
       </div>
@@ -288,7 +289,7 @@ export default function ReferralHub({ currentUser, onReward, onUserCreated, onSh
               <Gift className="w-10 h-10 text-slate-600 mx-auto mb-3" />
               <h4 className="font-bold text-slate-200">No invitations recorded yet</h4>
               <p className="text-xs text-slate-400 mt-1 max-w-sm mx-auto">
-                Send an invite or test out the "Simulate Instant Sign-Up" button above to witness the instant +200 points referral loop!
+                Send an invite or test out the &quot;Simulate Instant Sign-Up&quot; button above to witness the instant +200 points referral loop!
               </p>
             </div>
           ) : (

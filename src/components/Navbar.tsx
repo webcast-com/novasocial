@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { User } from "@/types";
@@ -146,9 +147,11 @@ export default function Navbar({
                   className="flex items-center gap-2.5 p-1 sm:pl-1 sm:pr-3 sm:py-1 rounded-full bg-slate-800/90 hover:bg-slate-800 border border-slate-700/80 backdrop-blur-md shadow-[0_4px_16px_rgba(0,0,0,0.25)] transition-all"
                 >
                   <div className="relative">
-                    <img
+                    <Image
                       src={currentUser.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${currentUser.username}`}
                       alt={currentUser.name}
+                      width={36}
+                      height={36}
                       className="w-9 h-9 rounded-full object-cover border border-slate-600"
                     />
                     <span className="absolute -bottom-0.5 -right-0.5 w-3 h-3 bg-emerald-400 rounded-full border-2 border-slate-900 animate-pulse" />

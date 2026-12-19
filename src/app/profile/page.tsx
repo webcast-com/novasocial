@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState, useEffect, Suspense } from "react";
+import Image from "next/image";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SocialProfileStats, User } from "@/types";
 import ShareInvite from "@/components/ShareInvite";
@@ -256,9 +257,11 @@ function ProfileContent() {
         <div className="relative bg-gradient-to-br from-indigo-900 via-slate-900 to-purple-950 border border-slate-800 rounded-3xl p-6 sm:p-8 shadow-2xl overflow-hidden mb-8">
           <div className="absolute -top-10 -right-10 w-72 h-72 bg-indigo-500/15 rounded-full blur-3xl pointer-events-none" />
           <div className="relative z-10 flex flex-col md:flex-row items-start md:items-center gap-6">
-            <img
+            <Image
               src={user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
               alt={user.name}
+              width={112}
+              height={112}
               className="w-24 h-24 sm:w-28 sm:h-28 rounded-3xl object-cover border-4 border-slate-700 shadow-xl"
             />
             <div className="flex-1 min-w-0">
@@ -371,9 +374,11 @@ function ProfileContent() {
                   <ImageIcon className="w-3.5 h-3.5" /> Profile Picture
                 </label>
                 <div className="flex items-center gap-4">
-                  <img
+                  <Image
                     src={editAvatar || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
                     alt="preview"
+                    width={80}
+                    height={80}
                     className="w-20 h-20 rounded-2xl object-cover border-2 border-slate-600 shadow-md flex-shrink-0"
                   />
                   <div className="flex-1 space-y-2">
@@ -404,7 +409,7 @@ function ProfileContent() {
                         editAvatar === av ? "border-indigo-400 ring-2 ring-indigo-500/40" : "border-slate-700"
                       }`}
                     >
-                      <img src={av} alt="preset" className="w-full h-full object-cover" />
+                      <Image src={av} alt="preset" width={44} height={44} className="w-full h-full object-cover" />
                     </button>
                   ))}
                 </div>
@@ -556,9 +561,11 @@ function ProfileContent() {
                         : "bg-slate-950/60 border-transparent hover:bg-slate-800/80"
                     }`}
                   >
-                    <img
+                    <Image
                       src={u.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${u.username}`}
                       alt={u.name}
+                      width={32}
+                      height={32}
                       className="w-8 h-8 rounded-full object-cover border border-slate-600"
                     />
                     <span className="text-sm font-bold text-white truncate">{u.name}</span>

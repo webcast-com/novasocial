@@ -1,6 +1,6 @@
 "use client";
 
-import React, { createContext, useContext, useEffect, useRef, useState } from "react";
+import React, { createContext, useContext, useEffect, useRef, useState, useCallback } from "react";
 import { usePathname } from "next/navigation";
 import { User, PostItem } from "@/types";
 import { RewardToastData } from "@/components/NotificationToast";
@@ -72,11 +72,14 @@ export default function AppProvider({ children }: { children: React.ReactNode })
 
   const pathname = usePathname();
   const pathnameRef = useRef(pathname);
-  pathnameRef.current = pathname;
   const currentUserRef = useRef<User | null>(currentUser);
-  currentUserRef.current = currentUser;
 
-  const addToast = (message: string, pointsAwarded?: number, isError = false, leveledUp = false, newLevel = "") => {
+  useEffect(() => {
+    pathnameRef.current = pathname;
+    currentUserRef.current = currentUser;
+  }, [pathname, currentUser]);
+
+  const addToast = useCallback((message: string, pointsAwarded?: number, isError = false, leveledUp = false, newLevel = "") => {
     const id = Date.now() + Math.random();
     setToasts((prev) => [
       ...prev,
@@ -89,13 +92,13 @@ export default function AppProvider({ children }: { children: React.ReactNode })
         newLevel,
       },
     ]);
-  };
+  }, []);
 
-  const dismissToast = (id: number) => {
+  const dismissToast = useCallback((id: number) => {
     setToasts((prev) => prev.filter((t) => t.id !== id));
-  };
+  }, []);
 
-  const fetchUsers = async (keepCurrentId?: number) => {
+  const fetchUsers = useCallback(async (keepCurrentId?: number) => {
     const data = await listUsers();
     if (data.success) {
       const uList = data.users;
@@ -105,25 +108,25 @@ export default function AppProvider({ children }: { children: React.ReactNode })
         if (updatedCurr) setCurrentUser((prev) => (prev ? updatedCurr : prev));
       }
     }
-  };
+  }, []);
 
   // Refresh the signed-in user from the authoritative session.
-  const fetchMe = async (): Promise<User | null> => {
+  const fetchMe = useCallback(async (): Promise<User | null> => {
     const user = await getCurrentUser();
     setCurrentUser(user);
     return user;
-  };
+  }, []);
 
-  const fetchPosts = async () => {
+  const fetchPosts = useCallback(async () => {
     const data = await loadPosts();
     if (data.success) setPosts(data.posts);
-  };
+  }, []);
 
-  const fetchActiveEvent = async () => {
+  const fetchActiveEvent = useCallback(async () => {
     setActiveEvent(await activeFlashEvent());
-  };
+  }, []);
 
-  const bootstrapAndInit = async () => {
+  const bootstrapAndInit = useCallback(async () => {
     setLoading(true);
     // The export is static: if Supabase is unreachable or slow, the page must
     // still render (the sign-in screen works offline). `finally` clears the
@@ -140,14 +143,15 @@ export default function AppProvider({ children }: { children: React.ReactNode })
     } finally {
       setLoading(false);
     }
-  };
+  }, [addToast, fetchMe, fetchUsers, fetchPosts, fetchActiveEvent]);
 
   useEffect(() => {
     // Belt and braces: never let a hung request leave the boot skeleton up.
     const failsafe = window.setTimeout(() => setLoading(false), 12_000);
-    bootstrapAndInit();
+    // Defer the initial state update until after the effect has committed.
+    void Promise.resolve().then(bootstrapAndInit);
     return () => window.clearTimeout(failsafe);
-  }, []);
+  }, [bootstrapAndInit]);
 
   const handleAuthenticated = async (user: User) => {
     setLoading(true);

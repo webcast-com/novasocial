@@ -81,7 +81,7 @@ export const metadata: Metadata = {
   openGraph: {
     type: "website",
     locale: "en_US",
-    url: "https://nova.hyper.co.ke",
+    url: siteUrl,
     siteName: "VibePulse",
     title: "VibePulse — Activity & Gamified Loyalty Tracker",
     description:
@@ -105,9 +105,7 @@ export const metadata: Metadata = {
     ],
     creator: "@vibepulse",
   },
-  metadataBase: new URL(
-    process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke"
-  ),
+  metadataBase: new URL(getSiteUrl()),
   verification: {
     google: "0_cko3izuhuWqNHJ2touhJTuXeoA2Kuxtbe4A8vXIwc",
   },

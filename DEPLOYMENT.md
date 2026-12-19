@@ -39,22 +39,49 @@ curl -sI https://nova.hyper.co.ke | head -1   # HTTP/2 200
 
 ## 2. Deploy
 
-`.github/workflows/nextjs.yml` runs on every push to `main` (and on demand from
-the Actions tab):
+`.github/workflows/nextjs.yml` runs on every push to `main`, on demand from the
+Actions tab, and daily at **06:17 UTC** for scheduled catalog/SEO refreshes.
+Scheduled workflows run from the default branch; browser live listing refreshes
+are separate and do not rewrite exported routes or sitemaps:
 
 ```
-npm ci → copy next.pages.config.ts over next.config.ts → next build → upload ./out → deploy-pages
+npm ci → copy next.pages.config.ts over next.config.ts → catalog snapshot/manifest/sitemap scripts → static build wrapper → export finalizer → upload ./out → deploy-pages
 ```
 
 Nothing in the build requires environment variables: the Supabase URL and the
 publishable key are baked into `src/lib/supabase/config.ts` as build-time
 defaults. Set `NEXT_PUBLIC_SUPABASE_URL` / `NEXT_PUBLIC_SUPABASE_PUBLISHABLE_KEY`
 as repository variables only if you want to override them for the deployed site.
+Normal npm dev/build commands and the Pages generation step explicitly set
+`EPORNER_SITEMAP_ONLINE=1` for the new best-effort catalog fetch. Running the
+fetcher directly remains offline by default, and `EPORNER_SITEMAP_OFFLINE=1`
+forces checked-in/previous fallbacks for local builds. The existing related-video
+refresh remains separately opt-in. In the Pages workflow,
+`EPORNER_CATALOG_REQUIRE_SNAPSHOT=1` makes an online run with no validated
+external listings fail before the deploy job, rather than silently shipping an
+empty catalog. The homepage also polls the provider in the browser every five
+minutes while visible; this supplies fresh interactive listings without changing
+the static export or its SEO artifacts. The workflow passes the optional
+`NEXT_PUBLIC_EPORNER_API_BASE` repository variable to both acquisition and the
+browser bundle. If the provider blocks the runner or browser CORS, set that
+variable to a public HTTPS proxy that allows the site origin; otherwise leave it
+unset to use the direct API.
 
-**`basePath`**: `next.pages.config.ts` sets `/novasocial` when
-`GITHUB_REPOSITORY` is `webcast-com/novasocial`, so the project page keeps
-working, and no prefix on the custom domain (custom domains are served from the
-root). `next.config.ts` always uses no base path and `trailingSlash: true`.
+The SEO manifest stage uses 60 listings per request and a default 220-request
+sequential hub budget, separate from the fetcher’s 100-performer cap. The build
+wrapper omits only routes with no validated static params during an empty
+offline export and restores the source files afterward. The finalizer audits
+that every advertised permanent route exists before writing `sitemap.xml`,
+`video-sitemap.xml`, `robots.txt`, and `llms.txt`; it does not modify Next’s
+hydration tree.
+
+**`basePath`**: `next.pages.config.ts` uses `NEXT_PUBLIC_BASE_PATH` only when it
+is explicitly set (for example `/novasocial` for a GitHub Pages project preview).
+The custom domain build leaves it empty because custom domains are served from
+the root. Set `NEXT_PUBLIC_SITE_URL` to the same public origin/path when using a
+prefix; canonical metadata, JSON-LD, robots, and both sitemaps preserve that
+prefix without doubling it. `next.config.ts` uses no base path locally and
+`trailingSlash: true`.
 
 ## 3. Supabase configuration
 

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { 
   BarChart3, 
   Users, 
@@ -21,7 +21,7 @@ export default function AnalyticsOverview() {
   const [stats, setStats] = useState<any>(null);
   const [loading, setLoading] = useState(true);
 
-  const fetchStats = async () => {
+  const fetchStats = useCallback(async () => {
     setLoading(true);
     try {
       const data = await platformStats();
@@ -32,11 +32,11 @@ export default function AnalyticsOverview() {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchStats();
-  }, []);
+    void Promise.resolve().then(fetchStats);
+  }, [fetchStats]);
 
   if (loading || !stats) {
     return (

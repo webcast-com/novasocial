@@ -1,6 +1,8 @@
 import React from "react";
 import AppProvider from "@/lib/app-state";
 import AppShell from "@/components/AppShell";
+import EpornerHomeSnapshot from "@/components/EpornerHomeSnapshot";
+import { getStaticCatalog } from "@/lib/eporner/server-catalog";
 
 /**
  * Route group for the signed-in app experience. Pages inside `(app)` share
@@ -12,9 +14,10 @@ import AppShell from "@/components/AppShell";
  * landing pages without the app chrome.
  */
 export default function AppLayout({ children }: { children: React.ReactNode }) {
+  const catalog = getStaticCatalog();
   return (
     <AppProvider>
-      <AppShell>{children}</AppShell>
+      <AppShell homeSnapshot={<EpornerHomeSnapshot videos={catalog.homeListings} categories={catalog.categories} />}>{children}</AppShell>
     </AppProvider>
   );
 }

@@ -11,7 +11,7 @@ export default function CuratedCategoryPage({ category }: { category: DiscoverCa
     { name: `${category.name} videos`, path: `/discover/category/${category.slug}/` },
   ]);
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: serializeJsonLd({ "@context": "https://schema.org", ...breadcrumbJsonLd }) }} />
       <Link href="/discover/" className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white">← All Discover videos</Link>
       <header className="rounded-3xl border border-indigo-400/20 bg-gradient-to-br from-indigo-950/70 via-slate-950 to-slate-950 p-5 sm:p-7">
@@ -27,6 +27,6 @@ export default function CuratedCategoryPage({ category }: { category: DiscoverCa
         <Link href="/discover/" className="font-semibold text-slate-300 hover:text-white">All Discover videos</Link>
         <Link href="/discover/pornstars/" className="font-semibold text-indigo-200 hover:text-white">Browse performer profiles</Link>
       </nav>
-    </main>
+    </div>
   );
 }

@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { User, ActivityRuleItem, FlashEventItem } from "@/types";
 import { Shield, Settings, Zap, Check, Save, ToggleLeft, ToggleRight, RefreshCw, AlertCircle, Sparkles, Rocket } from "lucide-react";
 import { callRpc, listActivityRules, listFlashEvents } from "@/lib/client/api";
@@ -23,10 +23,10 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
   const [events, setEvents] = useState<FlashEventItem[]>([]);
   const [togglingEventId, setTogglingEventId] = useState<number | null>(null);
 
-  const fetchEvents = async () => {
+  const fetchEvents = useCallback(async () => {
     const data = await listFlashEvents();
     if (data.success) setEvents(data.events);
-  };
+  }, []);
 
   const handleToggleEvent = async (evt: FlashEventItem) => {
     setTogglingEventId(evt.id);
@@ -45,7 +45,7 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
     }
   };
 
-  const fetchRules = async () => {
+  const fetchRules = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listActivityRules();
@@ -65,12 +65,14 @@ export default function AdminRuleEngine({ currentUser, onShowToast }: Props) {
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchRules();
-    fetchEvents();
-  }, []);
+    void Promise.resolve().then(() => {
+      void fetchRules();
+      void fetchEvents();
+    });
+  }, [fetchRules, fetchEvents]);
 
   const handleSaveRule = async (rule: ActivityRuleItem) => {
     const newPoints = editedPoints[rule.id];

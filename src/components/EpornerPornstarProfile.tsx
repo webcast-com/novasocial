@@ -260,7 +260,7 @@ export default function EpornerPornstarProfile({ initialPerformer = null, perman
     return <div className="mx-auto min-h-64 max-w-6xl space-y-4" role="status"><h1 className="text-2xl font-black text-white">Performer profile</h1><div className="flex items-center justify-center gap-3 text-sm text-slate-300"><Loader2 className="h-5 w-5 animate-spin text-indigo-400" />Loading performer profile…</div></div>;
   }
   if (profileError || !performer) {
-    return <main className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-rose-500/20 bg-rose-950/20 p-6 text-sm text-rose-200"><h1 className="text-xl font-black text-white">Performer profile</h1><p>{profileError ?? "Performer profile unavailable."}</p><Link href="/discover/pornstars/" className="inline-flex items-center gap-2 font-bold text-indigo-200 hover:text-white"><ArrowLeft className="h-4 w-4" /> Performer directory</Link></main>;
+    return <div className="mx-auto max-w-3xl space-y-4 rounded-2xl border border-rose-500/20 bg-rose-950/20 p-6 text-sm text-rose-200"><h1 className="text-xl font-black text-white">Performer profile</h1><p>{profileError ?? "Performer profile unavailable."}</p><Link href="/discover/pornstars/" className="inline-flex items-center gap-2 font-bold text-indigo-200 hover:text-white"><ArrowLeft className="h-4 w-4" /> Performer directory</Link></div>;
   }
 
   return (

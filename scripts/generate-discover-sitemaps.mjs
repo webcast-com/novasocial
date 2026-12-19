@@ -1,11 +1,13 @@
 #!/usr/bin/env node
-/** Generate static video sitemap XML exclusively from the site-owned curated catalog. */
+/** Generate curated static pages and a validated curated/external video sitemap. */
 import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { cleanVideo, matchesPerformer } from "./fetch-eporner-catalog.mjs";
+import { getSiteUrl } from "./lib/site-url.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
-const SITE_URL = (process.env.NEXT_PUBLIC_SITE_URL ?? "https://nova.hyper.co.ke").replace(/\/$/, "");
+const SITE_URL = getSiteUrl();
 
 export function seoTitle(topic, fallback) {
   const suffix = " | VibePulse";
@@ -50,18 +52,35 @@ function isHttpUrl(value) {
   if (typeof value !== "string") return false;
   try {
     const url = new URL(value);
-    return url.protocol === "https:" || url.protocol === "http:";
+    return (url.protocol === "https:" || url.protocol === "http:") && !url.username && !url.password;
   } catch {
     return false;
   }
 }
 
 function videoPageUrl(video, siteUrl) {
-  if (video.pagePath) {
-    return typeof video.pagePath === "string" && video.pagePath.startsWith("/") ? `${siteUrl}${video.pagePath}` : "";
+  let pagePath = "";
+  if (video.pagePath !== undefined) {
+    if (typeof video.pagePath !== "string" || !video.pagePath.startsWith("/") || video.pagePath.startsWith("//") || /[\\\s]/.test(video.pagePath)) return "";
+    pagePath = video.pagePath;
+  } else {
+    if (typeof video.slug !== "string" || !video.slug) return "";
+    pagePath = `/discover/video/${encodeURIComponent(video.slug)}/`;
   }
-  if (typeof video.slug !== "string" || !video.slug) return "";
-  return `${siteUrl}/discover/video/${encodeURIComponent(video.slug)}/`;
+  try {
+    const base = new URL(`${siteUrl.replace(/\/+$/, "")}/`);
+    if (base.search || base.hash) return "";
+    const pageUrl = new URL(pagePath.replace(/^\/+/, ""), base);
+    const basePath = base.pathname.replace(/\/$/, "");
+    // Only first-party Discover routes may be advertised. In particular, do
+    // not accept protocol-relative or off-site pagePath values from a snapshot.
+    const videoPath = `${basePath}/discover/video/`;
+    const externalVideoPath = `${basePath}/discover/external/video/`;
+    if (pageUrl.origin !== base.origin || (!pageUrl.pathname.startsWith(videoPath) && !pageUrl.pathname.startsWith(externalVideoPath))) return "";
+    return pageUrl.toString();
+  } catch {
+    return "";
+  }
 }
 
 function videoSitemapEntry(video, siteUrl) {
@@ -110,6 +129,43 @@ export function buildVideoSitemap({ siteUrl = SITE_URL, videos = [] }) {
     "</urlset>",
     "",
   ].join("\n");
+}
+
+/**
+ * Convert only validated third-party records into the existing query-route
+ * video URLs. No external record is turned into a curated slug or a guessed
+ * page. Profile listings must also match the profile's exact performer ID.
+ */
+export function externalVideoSitemapEntries(...snapshots) {
+  const byId = new Map();
+  const add = (record) => {
+    const video = cleanVideo(record);
+    if (!video || byId.has(video.id)) return;
+    const performerNames = video.pornstars.map((person) => person.name);
+    const keywordTags = String(video.keywords ?? "").split(/[,;|]/).map((tag) => tag.trim()).filter(Boolean);
+    const description = `${video.title}${performerNames.length ? ` — featuring ${performerNames.join(", ")}` : ""}. External adult video; playback is age-gated.`.slice(0, 500);
+    byId.set(video.id, {
+      pagePath: `/discover/video/?id=${encodeURIComponent(video.id)}`,
+      title: video.title,
+      description,
+      playerUrl: video.embed,
+      contentUrl: video.url,
+      durationSeconds: video.length_sec,
+      categories: video.categories.map((category) => category.name),
+      tags: [...new Set([...performerNames, ...keywordTags])].slice(0, 32),
+    });
+  };
+
+  for (const snapshot of snapshots) {
+    for (const video of Array.isArray(snapshot?.listings) ? snapshot.listings : []) add(video);
+    for (const video of Array.isArray(snapshot?.videos) ? snapshot.videos : []) add(video);
+    for (const profile of Array.isArray(snapshot?.performerProfiles) ? snapshot.performerProfiles : []) {
+      for (const video of Array.isArray(profile?.listings) ? profile.listings : []) {
+        if (matchesPerformer(video, profile)) add(video);
+      }
+    }
+  }
+  return [...byId.values()];
 }
 
 function validateCatalog(videos) {
@@ -202,22 +258,20 @@ export async function generate() {
   const videos = parsed.videos;
   validateCatalog(videos);
   const categories = await writeStaticPages(videos);
-  let performerSnapshot = { performers: [], videos: [] };
+  let catalogSnapshot = {};
+  let performerSnapshot = {};
+  try {
+    catalogSnapshot = JSON.parse(await readFile(path.join(ROOT, ".generated/eporner-catalog-snapshot.json"), "utf8"));
+  } catch {
+    // An unavailable external snapshot does not prevent a static build.
+  }
   try {
     performerSnapshot = JSON.parse(await readFile(path.join(ROOT, ".generated/eporner-performer-snapshot.json"), "utf8"));
   } catch {
-    // An unavailable API snapshot does not prevent a static build.
+    // The related-video snapshot is optional as well.
   }
-  const epornerVideos = (performerSnapshot.videos ?? []).filter((video) => video?.id && video?.title && video?.embed).map((video) => ({
-    pagePath: `/discover/video/?id=${encodeURIComponent(video.id)}`,
-    title: video.title,
-    description: `${video.title}${video.pornstars?.length ? ` — featuring ${video.pornstars.map((person) => person.name).join(", ")}` : ""}. External adult video; playback is age-gated.`,
-    playerUrl: video.embed,
-    durationSeconds: video.length_sec,
-    categories: [],
-    tags: [...new Set([...(video.pornstars ?? []).map((person) => person.name), ...String(video.keywords ?? "").split(/[,;|]/).map((tag) => tag.trim()).filter(Boolean)])],
-  }));
-  const videoSitemap = buildVideoSitemap({ videos: [...videos, ...epornerVideos] });
+  const externalVideos = externalVideoSitemapEntries(catalogSnapshot, performerSnapshot);
+  const videoSitemap = buildVideoSitemap({ videos: [...videos, ...externalVideos] });
   const videoSitemapPath = path.join(ROOT, "public/video-sitemap.xml");
   if (videoSitemap) {
     await writeFile(videoSitemapPath, videoSitemap);
@@ -225,7 +279,7 @@ export async function generate() {
     // Do not leave a stale or empty sitemap for Search Console to fetch.
     await rm(videoSitemapPath, { force: true });
   }
-  console.log(`Generated ${videos.length} curated video pages and ${categories.length} categories; video sitemap ${videoSitemap ? "generated" : "omitted because no complete video entries are available"}.`);
+  console.log(`Generated ${videos.length} curated video pages and ${categories.length} categories, plus ${externalVideos.length} validated external video entries; video sitemap ${videoSitemap ? "generated" : "omitted because no complete video entries are available"}.`);
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

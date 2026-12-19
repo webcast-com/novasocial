@@ -1,0 +1,216 @@
+#!/usr/bin/env node
+import assert from "node:assert/strict";
+import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { tmpdir } from "node:os";
+import path from "node:path";
+import ts from "typescript";
+import {
+  HUB_MAX_REQUESTS_DEFAULT,
+  HUB_PAGE_SIZE,
+  addVideoToIndex,
+  createVideoIndex,
+  fetchHubRounds,
+  readRequestBudget,
+  readSortOrders,
+} from "./generate-eporner-seo.mjs";
+import { emptyRouteModules } from "./build-eporner-static.mjs";
+import { cleanPerformers } from "./fetch-eporner-catalog.mjs";
+import { absoluteUrl, getSiteUrl, normalizeBasePath } from "./lib/site-url.mjs";
+import { mergeSitemap, SITE_URL } from "./lib/eporner-static.mjs";
+
+let passed = 0;
+function check(name, condition) {
+  assert.ok(condition, name);
+  passed += 1;
+  console.log(`PASS  ${name}`);
+}
+
+function video(id, title = `Fixture ${id}`) {
+  return {
+    id,
+    title,
+    keywords: "fixture",
+    views: 10,
+    rate: "4.50",
+    url: `https://www.eporner.com/video-${id}/`,
+    added: "2026-01-01 00:00:00",
+    length_sec: 60,
+    length_min: "1:00",
+    embed: `https://www.eporner.com/embed/${id}/`,
+    categories: [],
+    pornstars: [],
+  };
+}
+
+const first = video("abcdefghijk");
+const second = video("abcdefghijl");
+
+// Exercise the actual browser-side TypeScript helper without adding a runtime
+// loader to the test command (the Pages runner uses Node 20).
+const liveCatalogSource = await readFile(new URL("../src/lib/eporner/live-catalog.ts", import.meta.url), "utf8");
+const liveCatalogJs = ts.transpileModule(liveCatalogSource, {
+  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
+}).outputText;
+const {
+  LIVE_CATALOG_REFRESH_MS,
+  mergeLiveVideos,
+  normalizeLiveVideos,
+} = await import(`data:text/javascript;base64,${Buffer.from(liveCatalogJs).toString("base64")}`);
+
+check("SEO page and request constants remain bounded", HUB_PAGE_SIZE === 60 && HUB_MAX_REQUESTS_DEFAULT === 220);
+check("OpenAPI supplies all supported sort orders", readSortOrders().length === 7 && readSortOrders().includes("top-monthly"));
+check("malformed request budgets fall back safely", readRequestBudget("not-a-number") === HUB_MAX_REQUESTS_DEFAULT && readRequestBudget("2.9") === 2);
+check("browser live refresh is bounded to five minutes", LIVE_CATALOG_REFRESH_MS === 5 * 60 * 1000);
+check("live provider rows are validated and deduplicated", normalizeLiveVideos([first, first, { ...first, id: `${first.id}extra` }]).length === 1);
+check("live merge puts new results first and retains fallback", mergeLiveVideos([second], [first], 2).map((item) => item.id).join(",") === `${second.id},${first.id}`);
+check("live merge honors its display cap", mergeLiveVideos([second], [first], 1).length === 1 && mergeLiveVideos([second], [first], 0).length === 0);
+
+const liveGridSource = await readFile(new URL("../src/components/EpornerLiveVideoGrid.tsx", import.meta.url), "utf8");
+const homeSnapshotSource = await readFile(new URL("../src/components/EpornerHomeSnapshot.tsx", import.meta.url), "utf8");
+const categoryRouteSource = await readFile(new URL("../src/app/(app)/discover/external/category/[slug]/page.tsx", import.meta.url), "utf8");
+const staticCategorySource = await readFile(new URL("../src/components/EpornerStaticCategorySnapshot.tsx", import.meta.url), "utf8");
+const performerPageSource = await readFile(new URL("../src/app/(app)/discover/pornstars/page.tsx", import.meta.url), "utf8");
+check("homepage uses the live grid with the static snapshot as initial data", homeSnapshotSource.includes("EpornerLiveVideoGrid") && homeSnapshotSource.includes("initialVideos={videos}"));
+check("live grid polls only visible pages and preserves the age gate", liveGridSource.includes("setInterval") && liveGridSource.includes("document.hidden") && liveGridSource.includes("ageConfirmed={ageConfirmed}"));
+check("new live IDs use the working interactive detail route", liveGridSource.includes("legacyVideoPath(video.id)") && liveGridSource.includes("permanentIds.has(video.id)"));
+check("interactive category routes keep JSON-LD without duplicate static cards", categoryRouteSource.includes("jsonLdOnly") && staticCategorySource.includes("if (jsonLdOnly)"));
+check("interactive performer directory has no duplicate build-time section", performerPageSource.includes("return <EpornerPornstars />") && !performerPageSource.includes("EpornerStaticPerformerDirectory"));
+
+const index = createVideoIndex();
+addVideoToIndex(index, first, "one");
+addVideoToIndex(index, first, "two");
+check("global video IDs deduplicate while category membership is additive", index.size === 1 && index.get(first.id).cats.size === 2);
+
+const performer = { id: 123, name: "Shared Name", url: "https://www.eporner.com/pornstar/shared-name/", gender: "female", videos: 1, photos: 2 };
+check("same-name performers retain distinct exact-ID routes", cleanPerformers([performer, { ...performer, id: 124 }]).length === 2);
+
+{
+  let active = 0;
+  let maxActive = 0;
+  const calls = [];
+  const byCategory = new Map([["one", []]]);
+  const result = await fetchHubRounds({
+    categories: [{ name: "One", slug: "one" }],
+    byCategory,
+    videoIndex: createVideoIndex(),
+    pageSize: 2,
+    budget: 5,
+    api: async (_endpoint, params) => {
+      active += 1;
+      maxActive = Math.max(maxActive, active);
+      calls.push(params.page);
+      await new Promise((resolve) => setTimeout(resolve, 2));
+      active -= 1;
+      return { videos: params.page === "1" ? [first, second] : [video("abcdefghijm")], total_count: 3 };
+    },
+  });
+  check("hub acquisition is sequential and stops after a short page", maxActive === 1 && result.spent === 2 && calls.join(",") === "1,2");
+}
+
+{
+  let calls = 0;
+  const result = await fetchHubRounds({
+    categories: ["one", "two", "three", "four"].map((slug) => ({ name: slug, slug })),
+    byCategory: new Map(),
+    videoIndex: createVideoIndex(),
+    pageSize: 2,
+    budget: 3,
+    api: async () => {
+      calls += 1;
+      return { videos: [first, second], total_count: 100 };
+    },
+  });
+  check("hub request budget is a hard sequential cap", calls === 3 && result.spent === 3 && result.stopped.includes("budget"));
+}
+
+{
+  let calls = 0;
+  const result = await fetchHubRounds({
+    categories: [{ name: "One", slug: "one" }],
+    byCategory: new Map(),
+    videoIndex: createVideoIndex(),
+    pageSize: 2,
+    budget: Number.NaN,
+    api: async () => {
+      calls += 1;
+      return { videos: [first], total_count: 1 };
+    },
+  });
+  check("an invalid direct budget cannot make acquisition unbounded", calls === 1 && result.spent === 1);
+}
+
+{
+  let requestedPageSize = "";
+  await fetchHubRounds({
+    categories: [{ name: "One", slug: "one" }],
+    byCategory: new Map(),
+    videoIndex: createVideoIndex(),
+    pageSize: 1000,
+    budget: 1,
+    api: async (_endpoint, params) => {
+      requestedPageSize = params.per_page;
+      return { videos: [] };
+    },
+  });
+  check("hub page size cannot exceed the validated 60-row cap", requestedPageSize === String(HUB_PAGE_SIZE));
+}
+
+check("empty snapshots hide only routes without real params", emptyRouteModules({}).length === 2);
+check("validated videos keep their permanent route", emptyRouteModules({ videos: [first] }).length === 1);
+check("validated continuations keep their nested route", emptyRouteModules({
+  videos: [first],
+  categories: [{ slug: "amateur", pages: [{ page: 2, videoIds: [first.id] }] }],
+}).length === 0);
+
+check("base path normalization accepts a missing leading slash", normalizeBasePath("novasocial/") === "/novasocial");
+check("site URL path prefixes are preserved", getSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://example.test/novasocial" }) === "https://example.test/novasocial");
+check("explicit base paths are added once", getSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://example.test", NEXT_PUBLIC_BASE_PATH: "/novasocial" }) === "https://example.test/novasocial");
+check("an existing site path is not double-prefixed", getSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://example.test/novasocial", NEXT_PUBLIC_BASE_PATH: "/novasocial" }) === "https://example.test/novasocial");
+check("absolute URLs retain the deployment prefix", absoluteUrl("/discover/", { NEXT_PUBLIC_SITE_URL: "https://example.test/novasocial" }) === "https://example.test/novasocial/discover/");
+
+{
+  const outDir = await mkdtemp(path.join(tmpdir(), "novasocial-sitemap-"));
+  try {
+    const files = [
+      "/",
+      "/discover/video/",
+      "/discover/pornstars/profile/",
+      "/discover/external/category/amateur/",
+      "/discover/external/category/amateur/page/2/",
+      "/discover/external/video/abcdefghijk/",
+    ];
+    for (const route of files) {
+      const file = path.join(outDir, ...route.split("/").filter(Boolean), "index.html");
+      await mkdir(path.dirname(file), { recursive: true });
+      await writeFile(file, "<html></html>");
+    }
+    const sitemapPath = path.join(outDir, "sitemap.xml");
+    const queryVideo = `${absoluteUrl("/discover/video/")}?id=${first.id}`;
+    const queryPerformer = `${absoluteUrl("/discover/pornstars/profile/")}?id=123`;
+    const queryCategory = `${absoluteUrl("/discover/external/category/amateur/")}?page=2&order=latest`;
+    const existing = [
+      absoluteUrl("/"),
+      absoluteUrl("/discover/missing/"),
+      absoluteUrl("/discover/external/category/teens/"),
+      queryVideo,
+      queryPerformer,
+      queryCategory.replace("&", "&amp;"),
+      "https://outside.test/discover/",
+    ];
+    await writeFile(sitemapPath, `<?xml version="1.0"?><urlset>${existing.map((loc) => `<url><loc>${loc.replaceAll("&", "&amp;").replaceAll("&amp;amp;", "&amp;")}</loc></url>`).join("")}</urlset>`);
+    const urls = await mergeSitemap(sitemapPath, [
+      { path: "/discover/external/video/abcdefghijk/" },
+      { path: "/discover/external/category/amateur/page/2/" },
+      { path: "/discover/not-exported/" },
+    ], { outDir });
+    const xml = await readFile(sitemapPath, "utf8");
+    check("sitemap keeps only file-backed permanent routes", xml.includes(absoluteUrl("/discover/external/video/abcdefghijk/")) && xml.includes(absoluteUrl("/discover/external/category/amateur/page/2/")) && !xml.includes("not-exported") && !xml.includes("missing"));
+    check("sitemap excludes excluded categories and off-site URLs", !xml.includes("/teens/") && !xml.includes("outside.test"));
+    check("valid legacy compatibility queries are preserved", xml.includes(queryVideo) && xml.includes(queryPerformer) && xml.includes("page=2") && xml.includes("order=latest"));
+    check("sitemap returns unique URL keys", new Set(urls).size === urls.length && SITE_URL.length > 0);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+console.log(`All ${passed} external pipeline checks passed.`);

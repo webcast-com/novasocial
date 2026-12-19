@@ -1,6 +1,7 @@
 "use client";
 
 import React from "react";
+import Image from "next/image";
 import { User } from "@/types";
 import { motion } from "framer-motion";
 import { Trophy, Award, Zap, Star, Shield, ChevronRight, Crown, Sparkles } from "lucide-react";
@@ -68,9 +69,11 @@ export default function LeaderboardView({ users, currentUser, onSelectUser }: Pr
               2nd
             </div>
             <div className="mt-3 relative w-20 h-20 mx-auto">
-              <img
+              <Image
                 src={topThree[1].avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${topThree[1].username}`}
                 alt={topThree[1].name}
+                width={80}
+                height={80}
                 className="w-20 h-20 rounded-full object-cover border-4 border-slate-400 shadow-md mx-auto group-hover:scale-105 transition-transform"
               />
             </div>
@@ -96,9 +99,11 @@ export default function LeaderboardView({ users, currentUser, onSelectUser }: Pr
               👑 1st
             </div>
             <div className="mt-4 relative w-24 h-24 mx-auto">
-              <img
+              <Image
                 src={topThree[0].avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${topThree[0].username}`}
                 alt={topThree[0].name}
+                width={96}
+                height={96}
                 className="w-24 h-24 rounded-full object-cover border-4 border-amber-400 shadow-xl mx-auto group-hover:scale-105 transition-transform"
               />
             </div>
@@ -127,9 +132,11 @@ export default function LeaderboardView({ users, currentUser, onSelectUser }: Pr
               3rd
             </div>
             <div className="mt-3 relative w-20 h-20 mx-auto">
-              <img
+              <Image
                 src={topThree[2].avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${topThree[2].username}`}
                 alt={topThree[2].name}
+                width={80}
+                height={80}
                 className="w-20 h-20 rounded-full object-cover border-4 border-amber-700 shadow-md mx-auto group-hover:scale-105 transition-transform"
               />
             </div>
@@ -196,9 +203,11 @@ export default function LeaderboardView({ users, currentUser, onSelectUser }: Pr
                     {rank === 1 ? "🥇" : rank === 2 ? "🥈" : rank === 3 ? "🥉" : `#${rank}`}
                   </div>
 
-                  <img
+                  <Image
                     src={user.avatarUrl || `https://api.dicebear.com/7.x/avataaars/svg?seed=${user.username}`}
                     alt={user.name}
+                    width={44}
+                    height={44}
                     className="w-11 h-11 rounded-full object-cover border border-slate-600 flex-shrink-0"
                   />
 

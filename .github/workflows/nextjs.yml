@@ -10,7 +10,17 @@
 # NEXT_PUBLIC_BASE_PATH explicitly (for a github.io/novasocial preview).
 name: Deploy Next.js site to Pages
 
+env:
+  # Optional public HTTPS proxy for provider/CORS/network restrictions. The
+  # default keeps the existing direct API behavior when no variable is set.
+  NEXT_PUBLIC_EPORNER_API_BASE: ${{ vars.NEXT_PUBLIC_EPORNER_API_BASE || 'https://www.eporner.com/api/v2' }}
+
 on:
+  # Refresh the static catalog and SEO artifacts daily as well as on deploys.
+  # GitHub scheduled workflows run from the default branch.
+  schedule:
+    - cron: "17 6 * * *"
+
   # Runs on pushes targeting the default branch
   push:
     branches: ["main"]
@@ -76,8 +86,22 @@ jobs:
             ${{ runner.os }}-nextjs-${{ hashFiles('**/package-lock.json', '**/yarn.lock') }}-
       - name: Install dependencies
         run: ${{ steps.detect-package-manager.outputs.manager }} ${{ steps.detect-package-manager.outputs.command }}
+      - name: Generate catalog snapshots and sitemaps
+        # The direct Next.js command below bypasses npm prebuild hooks.
+        # Explicitly enable the new catalog fetch for normal builds. The existing
+        # related-video refresh remains separately opt-in; OFFLINE=1 forces fallback.
+        run: |
+          # A clean CI checkout has no ignored snapshot to fall back to. Fail
+          # before deployment if online acquisition yields no valid listings.
+          export EPORNER_CATALOG_REQUIRE_SNAPSHOT=1
+          EPORNER_SITEMAP_ONLINE=1 node scripts/fetch-eporner-catalog.mjs
+          node scripts/snapshot-eporner-performers.mjs
+          node scripts/generate-discover-sitemaps.mjs
+          EPORNER_SITEMAP_ONLINE=1 node scripts/generate-eporner-seo.mjs
       - name: Build with Next.js
-        run: ${{ steps.detect-package-manager.outputs.runner }} next build
+        run: node scripts/build-eporner-static.mjs
+      - name: Finalize static export
+        run: node scripts/prerender-eporner-shell.mjs
       - name: Upload artifact
         uses: actions/upload-pages-artifact@v3
         with:
