@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
+import Image from "next/image";
 import { Zap, ExternalLink, Shield, Trophy, Award, Sparkles } from "lucide-react";
 
 interface Props {
@@ -78,9 +79,11 @@ export default function SocialPreviewCard({
 
           <div className="relative z-10 flex flex-col sm:flex-row items-center sm:items-start gap-4 text-center sm:text-left">
             <div className="relative">
-              <img
+              <Image
                 src={avatar}
                 alt={referrerName}
+                width={96}
+                height={96}
                 className="w-20 h-20 sm:w-24 sm:h-24 rounded-3xl object-cover border-4 border-indigo-500/50 shadow-2xl"
               />
               <div className="absolute -bottom-2 -right-2 bg-gradient-to-r from-amber-500 to-rose-500 text-slate-950 px-2 py-0.5 rounded-full text-xs font-black shadow-lg">

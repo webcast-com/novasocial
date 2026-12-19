@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import EpornerCategoryPage from "@/components/EpornerCategoryPage";
+import EpornerStaticCategorySnapshot from "@/components/EpornerStaticCategorySnapshot";
 import { epornerCategoryPath, getEpornerCategories, getEpornerCategoryBySlug } from "@/lib/eporner/category-catalog";
+import { getStaticCatalog, getStaticCategory, type StaticCategory } from "@/lib/eporner/server-catalog";
 import { brandedSeoTitle, languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 
 type CategoryPageProps = { params: Promise<{ slug: string }> };
@@ -9,12 +11,32 @@ type CategoryPageProps = { params: Promise<{ slug: string }> };
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return getEpornerCategories().map((category) => ({ slug: category.slug }));
+  const categories = getStaticCatalog().categories.length ? getStaticCatalog().categories : getEpornerCategories();
+  return categories.map((category) => ({ slug: category.slug }));
+}
+
+function categoryFor(slug: string) {
+  return getStaticCategory(slug) ?? getEpornerCategoryBySlug(slug);
+}
+
+function isStaticCategory(category: NonNullable<ReturnType<typeof categoryFor>>): category is StaticCategory {
+  return "pages" in category && Array.isArray(category.pages) && "videos" in category && Array.isArray(category.videos);
+}
+
+function asStaticCategory(category: NonNullable<ReturnType<typeof categoryFor>>): StaticCategory {
+  if (isStaticCategory(category)) return category;
+  return {
+    ...category,
+    count: 0,
+    totalCount: 0,
+    pages: [{ page: 1, videos: [] }],
+    videos: [],
+  };
 }
 
 export async function generateMetadata({ params }: CategoryPageProps): Promise<Metadata> {
   const { slug } = await params;
-  const category = getEpornerCategoryBySlug(slug);
+  const category = categoryFor(slug);
   if (!category) return {};
   const path = epornerCategoryPath(category.slug);
   const brandSuffix = " | VibePulse";
@@ -40,7 +62,21 @@ export async function generateMetadata({ params }: CategoryPageProps): Promise<M
 
 export default async function ExternalCategoryPage({ params }: CategoryPageProps) {
   const { slug } = await params;
-  const category = getEpornerCategoryBySlug(slug);
+  const category = categoryFor(slug);
   if (!category) notFound();
-  return <EpornerCategoryPage category={category} />;
+  const staticCategory = asStaticCategory(category);
+  const firstPage = staticCategory.pages.find((page) => page.page === 1) ?? { page: 1, videos: [] };
+  return (
+    <>
+      <EpornerStaticCategorySnapshot
+        category={staticCategory}
+        page={1}
+        videos={firstPage.videos}
+        pageCount={staticCategory.pages.length}
+        totalCount={staticCategory.totalCount}
+        jsonLdOnly
+      />
+      <EpornerCategoryPage category={category} />
+    </>
+  );
 }

@@ -1,7 +1,9 @@
 import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import EpornerPornstarProfile from "@/components/EpornerPornstarProfile";
+import EpornerStaticPerformerSnapshot from "@/components/EpornerStaticPerformerSnapshot";
 import { epornerPerformerPath, getEpornerPerformers, getEpornerPerformerById } from "@/lib/eporner/performer-catalog";
+import { getStaticCatalog, getStaticPerformer, getStaticPerformerProfile } from "@/lib/eporner/server-catalog";
 import { breadcrumbListJsonLd, serializeJsonLd } from "@/lib/seo/jsonld";
 import { brandedSeoTitle, languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 
@@ -10,12 +12,13 @@ type PerformerPageProps = { params: Promise<{ id: string }> };
 export const dynamicParams = false;
 
 export function generateStaticParams() {
-  return getEpornerPerformers().map((performer) => ({ id: String(performer.id) }));
+  const performers = getStaticCatalog().performers.length ? getStaticCatalog().performers : getEpornerPerformers();
+  return performers.map((performer) => ({ id: String(performer.id) }));
 }
 
 export async function generateMetadata({ params }: PerformerPageProps): Promise<Metadata> {
   const { id } = await params;
-  const performer = getEpornerPerformerById(id);
+  const performer = getStaticPerformer(id) ?? getEpornerPerformerById(id);
   if (!performer) return {};
   const path = epornerPerformerPath(performer.id);
   const title = brandedSeoTitle(
@@ -40,7 +43,7 @@ export async function generateMetadata({ params }: PerformerPageProps): Promise<
 
 export default async function PermanentPerformerProfilePage({ params }: PerformerPageProps) {
   const { id } = await params;
-  const performer = getEpornerPerformerById(id);
+  const performer = getStaticPerformer(id) ?? getEpornerPerformerById(id);
   if (!performer) notFound();
   const path = epornerPerformerPath(performer.id);
   const canonicalUrl = siteUrlForPath(path);
@@ -68,6 +71,7 @@ export default async function PermanentPerformerProfilePage({ params }: Performe
   return (
     <>
       <script type="application/ld+json" data-performer-profile="true" dangerouslySetInnerHTML={{ __html: structuredData }} />
+      <EpornerStaticPerformerSnapshot performer={performer} profile={getStaticPerformerProfile(performer.id)} />
       <EpornerPornstarProfile key={performer.id} initialPerformer={performer} permanent />
     </>
   );

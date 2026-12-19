@@ -1,8 +1,6 @@
-import { getSiteUrl } from "@/lib/seo/jsonld";
+import { siteUrlForPath } from "@/lib/seo/jsonld";
 
-export function siteUrlForPath(path: string): string {
-  return new URL(path, `${getSiteUrl()}/`).toString();
-}
+export { siteUrlForPath } from "@/lib/seo/jsonld";
 
 /** Hreflang hints for the single English-language edition and its default fallback. */
 export function languageAlternates(path: string): Record<string, string> {

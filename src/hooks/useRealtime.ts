@@ -231,7 +231,12 @@ export function useRealtime(
   onMessage: (msg: RealtimeMessage) => void
 ) {
   const handlerRef = useRef(onMessage);
-  handlerRef.current = onMessage;
+
+  // Keep the latest callback without mutating a ref during render. The
+  // subscription itself remains stable for the lifetime of this user ID.
+  useEffect(() => {
+    handlerRef.current = onMessage;
+  }, [onMessage]);
 
   useEffect(() => {
     if (userId == null) return;

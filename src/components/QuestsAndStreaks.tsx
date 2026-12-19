@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
 import { User, QuestItem } from "@/types";
 import {
   Flame,
@@ -30,7 +30,7 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
   const [claimingId, setClaimingId] = useState<number | null>(null);
   const [checkingIn, setCheckingIn] = useState(false);
 
-  const fetchQuestsData = async () => {
+  const fetchQuestsData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listQuests();
@@ -41,11 +41,11 @@ export default function QuestsAndStreaks({ currentUser, onReward, onShowToast }:
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchQuestsData();
-  }, [currentUser?.id]);
+    void Promise.resolve().then(fetchQuestsData);
+  }, [fetchQuestsData, currentUser?.id]);
 
   const handleClaimQuest = async (questId: number) => {
     if (!currentUser) {

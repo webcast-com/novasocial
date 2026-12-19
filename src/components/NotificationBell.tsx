@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect, useRef } from "react";
+import React, { useState, useEffect, useRef, useCallback } from "react";
+import Image from "next/image";
 import { Bell, Check, CheckCheck, X } from "lucide-react";
 import { NotificationItem } from "@/types";
 import { formatDistanceToNow } from "date-fns";
@@ -21,7 +22,7 @@ export default function NotificationBell({ userId, realtimeSignal }: Props) {
   const [pulse, setPulse] = useState(false);
   const panelRef = useRef<HTMLDivElement>(null);
 
-  const fetchNotifications = async () => {
+  const fetchNotifications = useCallback(async () => {
     if (!userId) return;
     setLoading(true);
     try {
@@ -35,22 +36,29 @@ export default function NotificationBell({ userId, realtimeSignal }: Props) {
     } finally {
       setLoading(false);
     }
-  };
+  }, [userId]);
 
   useEffect(() => {
-    fetchNotifications();
-  }, [userId]);
+    void Promise.resolve().then(fetchNotifications);
+  }, [fetchNotifications]);
 
   // Re-fetch and pulse when a realtime notification arrives
   useEffect(() => {
-    if (realtimeSignal > 0) {
-      fetchNotifications();
+    if (realtimeSignal <= 0) return;
+    let active = true;
+    void Promise.resolve().then(() => {
+      if (!active) return;
+      void fetchNotifications();
       setPulse(true);
-      const t = setTimeout(() => setPulse(false), 1200);
-      return () => clearTimeout(t);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [realtimeSignal]);
+    });
+    const t = setTimeout(() => {
+      if (active) setPulse(false);
+    }, 1200);
+    return () => {
+      active = false;
+      clearTimeout(t);
+    };
+  }, [realtimeSignal, fetchNotifications]);
 
   // Close on outside click
   useEffect(() => {
@@ -148,9 +156,11 @@ export default function NotificationBell({ userId, realtimeSignal }: Props) {
                   >
                     <div className="relative flex-shrink-0">
                       {n.actorAvatar ? (
-                        <img
+                        <Image
                           src={n.actorAvatar}
                           alt={n.actorName || ""}
+                          width={36}
+                          height={36}
                           className="w-9 h-9 rounded-full object-cover border border-slate-600"
                         />
                       ) : (

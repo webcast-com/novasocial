@@ -38,7 +38,7 @@ function loadingHeading(pathname: string): string {
   return routeHeadings[pathname] ?? "VibePulse community";
 }
 
-export default function AppShell({ children }: { children: React.ReactNode }) {
+export default function AppShell({ children, homeSnapshot }: { children: React.ReactNode; homeSnapshot?: React.ReactNode }) {
   const { loading, currentUser, toasts, dismissToast, activeEvent, addToast, notificationSignal, isLive, handleLogout } =
     useApp();
   const pathname = usePathname();
@@ -81,6 +81,7 @@ export default function AppShell({ children }: { children: React.ReactNode }) {
       </AnimatePresence>
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
+        {pathname === "/" && homeSnapshot}
         {loading && !isPublicDiscoverPage ? (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8 py-10">
             <div className="flex flex-col items-center gap-4 py-12">

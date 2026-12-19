@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { ExternalLink } from "lucide-react";
 import { epornerCategoryPath, getEpornerCategories } from "@/lib/eporner/category-catalog";
+import { getStaticCatalog } from "@/lib/eporner/server-catalog";
 import { EPORNER_TERMS_URL } from "@/lib/eporner/client";
 import { languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 
@@ -15,9 +16,9 @@ export const metadata: Metadata = {
 };
 
 export default function ExternalCategoryIndexPage() {
-  const categories = getEpornerCategories();
+  const categories = getStaticCatalog().categories.length ? getStaticCatalog().categories : getEpornerCategories();
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       <Link href="/discover/#external-catalog" className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white">
         ← External Discover catalog
       </Link>
@@ -27,7 +28,7 @@ export default function ExternalCategoryIndexPage() {
         <p className="mt-2 max-w-3xl text-sm leading-relaxed text-slate-300">
           Permanent category pages for the external Eporner catalog. Titles and category metadata are available for discovery; video previews and playback remain age-gated.
         </p>
-        <p className="mt-3 text-xs font-bold text-slate-400">{categories.length} categories in the checked-in API snapshot</p>
+        <p className="mt-3 text-xs font-bold text-slate-400">{categories.length} validated categories in the build snapshot</p>
       </header>
       <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 lg:grid-cols-4">
         {categories.map((category) => (
@@ -47,6 +48,6 @@ export default function ExternalCategoryIndexPage() {
         </a>
         . Use is subject to Eporner&apos;s <a href={EPORNER_TERMS_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-400">terms of use</a>.
       </p>
-    </main>
+    </div>
   );
 }

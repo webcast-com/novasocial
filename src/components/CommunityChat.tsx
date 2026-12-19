@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { User, ChatGroupItem, ChatMessageItem } from "@/types";
 import {
   MessageSquare,
@@ -44,14 +45,14 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
   const [isDirectChat, setIsDirectChat] = useState(false);
   const [creating, setCreating] = useState(false);
 
-  const fetchGroups = async (autoSelectFirst = false) => {
+  const fetchGroups = useCallback(async (autoSelectFirst = false) => {
     setLoadingGroups(true);
     try {
       const data = await listChatGroups();
       if (data.success) {
         setGroups(data.groups);
-        if (autoSelectFirst && data.groups.length > 0 && !selectedGroup) {
-          setSelectedGroup(data.groups[0]);
+        if (autoSelectFirst && data.groups.length > 0) {
+          setSelectedGroup((current) => current ?? data.groups[0]);
         }
         // Keep the open channel in sync (membership / member count).
         setSelectedGroup((current) =>
@@ -61,9 +62,9 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
     } finally {
       setLoadingGroups(false);
     }
-  };
+  }, []);
 
-  const fetchMessages = async (groupId: number) => {
+  const fetchMessages = useCallback(async (groupId: number) => {
     setLoadingMessages(true);
     try {
       const data = await listChatMessages(groupId);
@@ -76,17 +77,18 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
     } finally {
       setLoadingMessages(false);
     }
-  };
+  }, [onShowToast]);
+
+  const selectedGroupId = selectedGroup?.id;
 
   useEffect(() => {
-    fetchGroups(true);
-  }, []);
+    void Promise.resolve().then(() => fetchGroups(true));
+  }, [fetchGroups]);
 
   useEffect(() => {
-    if (selectedGroup) {
-      fetchMessages(selectedGroup.id);
-    }
-  }, [selectedGroup?.id]);
+    if (selectedGroupId === undefined) return;
+    void Promise.resolve().then(() => fetchMessages(selectedGroupId));
+  }, [selectedGroupId, fetchMessages]);
 
   // Real-time: append incoming messages for the open channel without a refresh
   useRealtime(currentUser?.id, (msg) => {
@@ -322,12 +324,14 @@ export default function CommunityChat({ currentUser, allUsers, onReward, onShowT
                         key={msg.id}
                         className={`flex items-start gap-3 ${isMe ? "flex-row-reverse" : "flex-row"}`}
                       >
-                        <img
+                        <Image
                           src={
                             msg.senderAvatar ||
                             `https://api.dicebear.com/7.x/avataaars/svg?seed=${msg.senderUsername}`
                           }
                           alt={msg.senderName}
+                          width={40}
+                          height={40}
                           className="w-10 h-10 rounded-full object-cover border border-slate-600 flex-shrink-0 mt-0.5"
                         />
                         <div

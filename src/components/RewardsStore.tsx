@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { User, RewardItem, UserRedemptionItem } from "@/types";
 import { Gift, Zap, ShoppingBag, CheckCircle, Tag, Lock, Sparkles, RefreshCw, AlertCircle } from "lucide-react";
 import { callRpc, listRewards } from "@/lib/client/api";
@@ -19,7 +20,7 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
   const [redeemingId, setRedeemingId] = useState<number | null>(null);
   const [activeSubTab, setActiveSubTab] = useState<"catalog" | "vault">("catalog");
 
-  const fetchRewardsData = async () => {
+  const fetchRewardsData = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listRewards();
@@ -30,11 +31,11 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
     } finally {
       setLoading(false);
     }
-  };
+  }, []);
 
   useEffect(() => {
-    fetchRewardsData();
-  }, [currentUser?.id]);
+    void Promise.resolve().then(fetchRewardsData);
+  }, [fetchRewardsData, currentUser?.id]);
 
   const handleRedeem = async (reward: RewardItem) => {
     if (!currentUser) {
@@ -159,12 +160,13 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
               >
                 <div>
                   <div className="relative h-48 bg-slate-950 overflow-hidden">
-                    <img
+                    <Image
                       src={
                         item.imageUrl ||
                         "https://images.unsplash.com/photo-1542744173-8e7e53415bb0?w=500&auto=format&fit=crop&q=80"
                       }
                       alt={item.name}
+                      fill
                       className="w-full h-full object-cover transition-transform duration-500 hover:scale-105"
                     />
                     <div className="absolute top-3 left-3">
@@ -230,7 +232,7 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
           <div className="mb-6 pb-4 border-b border-slate-800">
             <h3 className="text-xl font-extrabold text-white flex items-center gap-2">
               <CheckCircle className="w-6 h-6 text-emerald-400" />
-              <span>{currentUser?.name || "Your"}'s Redeemed Perks & Swag</span>
+              <span>{currentUser?.name || "Your"}&apos;s Redeemed Perks &amp; Swag</span>
             </h3>
             <p className="text-xs text-slate-400 mt-1">
               Confirmed perks you have previously unlocked using VibePulse activity points
@@ -270,7 +272,7 @@ export default function RewardsStore({ currentUser, onRefreshUser, onShowToast }
                   >
                     <div className="flex items-center gap-4">
                       {red.imageUrl ? (
-                        <img src={red.imageUrl} alt={red.rewardName} className="w-16 h-16 rounded-2xl object-cover border border-slate-700 shadow" />
+                        <Image src={red.imageUrl} alt={red.rewardName} width={64} height={64} className="w-16 h-16 rounded-2xl object-cover border border-slate-700 shadow" />
                       ) : (
                         <div className="w-16 h-16 rounded-2xl bg-indigo-600/20 text-indigo-400 border border-indigo-500/30 flex items-center justify-center font-black text-2xl">
                           🎁

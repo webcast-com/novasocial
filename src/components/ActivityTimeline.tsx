@@ -1,6 +1,7 @@
 "use client";
 
-import React, { useState, useEffect } from "react";
+import React, { useState, useEffect, useCallback } from "react";
+import Image from "next/image";
 import { User, ActivityLogItem } from "@/types";
 import { 
   History, 
@@ -35,7 +36,7 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
   const [claimingCheckin, setClaimingCheckin] = useState(false);
   const [searchQuery, setSearchQuery] = useState("");
 
-  const fetchLogs = async () => {
+  const fetchLogs = useCallback(async () => {
     setLoading(true);
     try {
       const data = await listActivity({
@@ -49,11 +50,13 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
     } finally {
       setLoading(false);
     }
-  };
+  }, [selectedUserFilter, selectedTypeFilter]);
 
   useEffect(() => {
-    fetchLogs();
-  }, [selectedUserFilter, selectedTypeFilter]);
+    // Start the request asynchronously so loading state is not set during
+    // the effect itself; the callback still owns the complete request.
+    void Promise.resolve().then(fetchLogs);
+  }, [fetchLogs]);
 
   const handleClaimCheckin = async () => {
     if (!currentUser) {
@@ -247,12 +250,14 @@ export default function ActivityTimeline({ currentUser, allUsers, onReward, onSh
                 >
                   {/* Left: User Avatar + Event details */}
                   <div className="flex items-start gap-4 min-w-0">
-                    <img
+                    <Image
                       src={
                         log.userAvatar ||
                         `https://api.dicebear.com/7.x/avataaars/svg?seed=${log.userHandle || "member"}`
                       }
                       alt={log.userName || "User"}
+                      width={44}
+                      height={44}
                       className="w-11 h-11 rounded-full object-cover border border-slate-600 flex-shrink-0 mt-0.5 shadow-sm"
                     />
                     <div className="min-w-0 flex-1">

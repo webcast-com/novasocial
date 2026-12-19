@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useMemo, useState } from "react";
+import Image from "next/image";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   ArrowUp,
@@ -360,7 +361,7 @@ export default function IdeasHub({ currentUser, refreshSignal = 0, onReward, onS
 
                     <div className="mt-5 flex flex-col gap-3 border-t border-slate-800 pt-4 sm:flex-row sm:items-center sm:justify-between">
                       <div className="flex items-center gap-2.5 text-xs text-slate-400">
-                        <img src={avatar} alt="" className="h-7 w-7 rounded-full border border-slate-700 object-cover" />
+                        <Image src={avatar} alt="" width={28} height={28} className="h-7 w-7 rounded-full border border-slate-700 object-cover" />
                         <span><strong className="font-bold text-slate-300">{idea.authorName}</strong> · @{idea.authorUsername}</span>
                         <span className="hidden items-center gap-1 sm:inline-flex"><Clock3 className="h-3.5 w-3.5" /> {relativeTime(idea.createdAt)}</span>
                       </div>

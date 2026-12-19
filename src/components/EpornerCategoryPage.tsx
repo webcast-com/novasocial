@@ -132,7 +132,7 @@ export default function EpornerCategoryPage({ category }: { category: EpornerCat
   };
 
   return (
-    <main className="mx-auto w-full max-w-6xl space-y-6">
+    <div className="mx-auto w-full max-w-6xl space-y-6">
       <nav aria-label="External category navigation" className="flex flex-wrap items-center justify-between gap-3">
         <Link href="/discover/#external-catalog" className="inline-flex items-center gap-2 rounded-lg py-2 text-sm font-bold text-slate-400 transition hover:text-white">
           ← External Discover catalog
@@ -251,6 +251,6 @@ export default function EpornerCategoryPage({ category }: { category: EpornerCat
       <p className="text-xs leading-relaxed text-slate-500">
         External videos are provided by the <a href="https://www.eporner.com/api/v2/" target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-400">Eporner API v2</a> and hosted on eporner.com. VibePulse does not host, upload or moderate this content. Use is subject to Eporner&apos;s <a href={EPORNER_TERMS_URL} target="_blank" rel="noreferrer" className="underline underline-offset-2 hover:text-slate-400">terms of use</a>.
       </p>
-    </main>
+    </div>
   );
 }

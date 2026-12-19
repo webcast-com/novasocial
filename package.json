@@ -2,10 +2,11 @@
   "name": "nextjs-postgresql-template",
   "private": true,
   "scripts": {
-    "predev": "node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs",
+    "predev": "EPORNER_SITEMAP_ONLINE=1 node scripts/fetch-eporner-catalog.mjs && node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs && EPORNER_SITEMAP_ONLINE=1 node scripts/generate-eporner-seo.mjs",
     "dev": "next dev",
-    "prebuild": "node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs",
-    "build": "next build",
+    "prebuild": "EPORNER_SITEMAP_ONLINE=1 node scripts/fetch-eporner-catalog.mjs && node scripts/snapshot-eporner-performers.mjs && node scripts/generate-discover-sitemaps.mjs && EPORNER_SITEMAP_ONLINE=1 node scripts/generate-eporner-seo.mjs",
+    "build": "node scripts/build-eporner-static.mjs",
+    "postbuild": "node scripts/prerender-eporner-shell.mjs",
     "start": "npx serve out",
     "lint": "eslint .",
     "typecheck": "tsc --noEmit",
@@ -14,7 +15,9 @@
     "test:realtime": "node scripts/test-realtime-subscription.mjs",
     "test:eporner": "node scripts/test-eporner-api.mjs",
     "test:performer-media": "node scripts/test-performer-media.mjs",
-    "test:discover": "node scripts/test-discover-catalog.mjs"
+    "test:discover": "node scripts/test-discover-catalog.mjs",
+    "test:catalog": "node scripts/test-eporner-catalog.mjs",
+    "test:eporner-pipeline": "node scripts/test-eporner-pipeline.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
