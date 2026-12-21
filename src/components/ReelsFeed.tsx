@@ -1348,7 +1348,7 @@ export default function ReelsFeed({ shortVideos, catalogCategories = [], keyword
         >
           {categories.length > 0 && (
             <CategoryRail
-              className="hidden w-[176px] shrink-0 md:flex lg:w-[204px] xl:w-[228px]"
+              className="hidden w-[176px] shrink-0 md:flex lg:w-[168px] xl:w-[204px]"
               total={categories.length}
               allCount={allClips.length}
               activeSlug={category}
@@ -1452,7 +1452,7 @@ export default function ReelsFeed({ shortVideos, catalogCategories = [], keyword
             </div>
           </div>
 
-          <aside className="hidden h-full w-[300px] shrink-0 flex-col xl:flex 2xl:w-[340px]">
+          <aside className="hidden h-full w-[250px] shrink-0 flex-col lg:flex xl:w-[300px] 2xl:w-[320px]">
             <div className="flex items-start justify-between pb-2">
               <div>
                 <h2 className="text-[11px] font-black uppercase tracking-[0.16em] text-white/45">Up next</h2>
