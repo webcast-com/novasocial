@@ -403,6 +403,15 @@ export function getStaticPerformerProfile(id: number | string): StaticPerformerP
   return getStaticCatalog().performerProfiles.find((performer) => performer.id === numericId);
 }
 
+/** Build-time catalog listings at or below `maxSeconds` (unknown durations
+ *  are excluded), most watched first — the source for the reels page. */
+export function getShortCatalogVideos(maxSeconds = 300, limit = 30): EpornerVideo[] {
+  return getStaticCatalog().videos
+    .filter((video) => video.length_sec > 0 && video.length_sec <= maxSeconds)
+    .sort((a, b) => b.views - a.views)
+    .slice(0, limit);
+}
+
 /** Useful for isolated pipeline tests; production has one build-time load. */
 export function clearStaticCatalogCache(): void {
   cached = null;

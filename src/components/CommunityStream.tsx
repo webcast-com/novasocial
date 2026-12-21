@@ -28,6 +28,7 @@ import {
 } from "lucide-react";
 import { formatDistanceToNow } from "date-fns";
 import { callRpc, loadPosts, uploadMedia } from "@/lib/client/api";
+import { FEED_CATEGORIES } from "@/lib/feed-categories";
 import { motion, AnimatePresence } from "framer-motion";
 
 interface Props {
@@ -85,7 +86,7 @@ export default function CommunityStream({
   const [loadingScope, setLoadingScope] = useState(false);
   const [savingPostIds, setSavingPostIds] = useState<number[]>([]);
 
-  const categories = ["All", "Ideas", "Show & Tell", "Announcements", "Tutorials", "General"];
+  const categories = ["All", ...FEED_CATEGORIES];
   const visiblePosts = feedScope === "all" ? posts : scopedPosts;
   const filteredPosts = selectedCategory === "All"
     ? visiblePosts
