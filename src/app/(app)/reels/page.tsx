@@ -2,7 +2,7 @@ import type { Metadata } from "next";
 import { languageAlternates, siteUrlForPath } from "@/lib/seo/metadata";
 import { getShortCatalogVideos } from "@/lib/eporner/server-catalog";
 import { getEpornerCategories } from "@/lib/eporner/category-catalog";
-import { collectReelKeywords, type ReelKeyword } from "@/lib/eporner/reel-keywords";
+import { collectReelKeywords, describesAbuse, type ReelKeyword } from "@/lib/eporner/reel-keywords";
 import {
   SHORT_REEL_FEED_LIMIT,
   SHORT_REEL_MAX_SECONDS,
@@ -18,7 +18,9 @@ const description =
 
 /** Shorts cutoff for the reels player: every build-time catalog clip ≤5 minutes
  *  (up to the feed ceiling). The client then pages the provider API for more. */
-const shortCatalog = getShortCatalogVideos(SHORT_REEL_MAX_SECONDS, SHORT_REEL_FEED_LIMIT);
+const shortCatalog = getShortCatalogVideos(SHORT_REEL_MAX_SECONDS, SHORT_REEL_FEED_LIMIT).filter(
+  (video) => !describesAbuse(video),
+);
 const shortVideos: ShortReel[] = shortCatalog.map(toShortReel);
 
 /** The provider's full category list, so the rail can offer every tag — not just

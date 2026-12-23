@@ -1,5 +1,6 @@
 "use client";
 
+import { Suspense } from "react";
 import ReelsFeed from "@/components/ReelsFeed";
 import type { ReelKeyword } from "@/lib/eporner/reel-keywords";
 import type { ReelCategoryOption, ShortReel } from "@/lib/eporner/short-reels";
@@ -17,11 +18,14 @@ export default function ReelsView({
   const { addToast } = useApp();
 
   return (
-    <ReelsFeed
-      shortVideos={shortVideos}
-      catalogCategories={catalogCategories}
-      keywords={keywords}
-      onShowToast={addToast}
-    />
+    // The feed reads its topic from the address, which a static export only knows in the browser.
+    <Suspense>
+      <ReelsFeed
+        shortVideos={shortVideos}
+        catalogCategories={catalogCategories}
+        keywords={keywords}
+        onShowToast={addToast}
+      />
+    </Suspense>
   );
 }

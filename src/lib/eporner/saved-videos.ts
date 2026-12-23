@@ -20,6 +20,20 @@ export function getSavedVideos(): SavedEpornerVideo[] {
   }
 }
 
+function storeSavedVideos(videos: SavedEpornerVideo[]): SavedEpornerVideo[] {
+  try {
+    window.localStorage.setItem(SAVED_VIDEOS_KEY, JSON.stringify(videos));
+  } catch {
+    // Storage may be disabled or full; callers still receive the updated in-memory list.
+  }
+  return videos;
+}
+
+/** Take listings off the saved list, for example once the provider has removed them. */
+export function removeSavedVideos(ids: readonly string[]): SavedEpornerVideo[] {
+  return storeSavedVideos(getSavedVideos().filter((video) => !ids.includes(video.id)));
+}
+
 export function toggleSavedVideo(video: EpornerVideo | SavedEpornerVideo): SavedEpornerVideo[] {
   const current = getSavedVideos();
   const exists = current.some((item) => item.id === video.id);
@@ -40,10 +54,5 @@ export function toggleSavedVideo(video: EpornerVideo | SavedEpornerVideo): Saved
         ...current,
       ].slice(0, MAX_SAVED_VIDEOS);
 
-  try {
-    window.localStorage.setItem(SAVED_VIDEOS_KEY, JSON.stringify(next));
-  } catch {
-    // Storage may be disabled or full; callers still receive the updated in-memory list.
-  }
-  return next;
+  return storeSavedVideos(next);
 }

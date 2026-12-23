@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
-import ts from "typescript";
 import {
   HUB_MAX_REQUESTS_DEFAULT,
   HUB_PAGE_SIZE,
@@ -17,6 +16,7 @@ import { emptyRouteModules } from "./build-eporner-static.mjs";
 import { cleanPerformers } from "./fetch-eporner-catalog.mjs";
 import { absoluteUrl, getSiteUrl, normalizeBasePath } from "./lib/site-url.mjs";
 import { mergeSitemap, SITE_URL } from "./lib/eporner-static.mjs";
+import { loadSiteModule } from "./lib/site-module.mjs";
 
 let passed = 0;
 function check(name, condition) {
@@ -45,17 +45,10 @@ function video(id, title = `Fixture ${id}`) {
 const first = video("abcdefghijk");
 const second = video("abcdefghijl");
 
-// Exercise the actual browser-side TypeScript helper without adding a runtime
-// loader to the test command (the Pages runner uses Node 20).
-const liveCatalogSource = await readFile(new URL("../src/lib/eporner/live-catalog.ts", import.meta.url), "utf8");
-const liveCatalogJs = ts.transpileModule(liveCatalogSource, {
-  compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ES2022 },
-}).outputText;
-const {
-  LIVE_CATALOG_REFRESH_MS,
-  mergeLiveVideos,
-  normalizeLiveVideos,
-} = await import(`data:text/javascript;base64,${Buffer.from(liveCatalogJs).toString("base64")}`);
+// Exercise the actual browser-side TypeScript helpers.
+const { LIVE_CATALOG_REFRESH_MS, mergeLiveVideos, normalizeLiveVideos } = await loadSiteModule("live-catalog");
+const { cleanKeyword, describesAbuse, unfitToFeature } = await loadSiteModule("reel-keywords");
+const { formatAddedAgo } = await loadSiteModule("client");
 
 check("SEO page and request constants remain bounded", HUB_PAGE_SIZE === 60 && HUB_MAX_REQUESTS_DEFAULT === 220);
 check("OpenAPI supplies all supported sort orders", readSortOrders().length === 7 && readSortOrders().includes("top-monthly"));
@@ -65,6 +58,18 @@ check("live provider rows are validated and deduplicated", normalizeLiveVideos([
 check("live merge puts new results first and retains fallback", mergeLiveVideos([second], [first], 2).map((item) => item.id).join(",") === `${second.id},${first.id}`);
 check("live merge honors its display cap", mergeLiveVideos([second], [first], 1).length === 1 && mergeLiveVideos([second], [first], 0).length === 0);
 
+// The site skips an unusable entry of the keyword file without a word, so name it here.
+const featured = JSON.parse(await readFile(new URL("../data/featured-keywords.json", import.meta.url), "utf8"));
+const unusableKeywords = featured.keywords.filter(
+  (keyword, index) => index >= 12 || !cleanKeyword(String(keyword)) || featured.keywords.findIndex((other) => String(other).toLowerCase() === String(keyword).toLowerCase()) !== index,
+);
+check(`every featured keyword can be used${unusableKeywords.length ? `, except: ${unusableKeywords.join(", ")}` : ""}`, unusableKeywords.length === 0);
+check("featured rows hold 4 to 20 videos", Number.isInteger(featured.perRow) && featured.perRow >= 4 && featured.perRow <= 20);
+check("wording that suggests a minor or rape is recognised in titles, tags and categories", ["16yo", "17 years old", "schoolgirl", "High School", "menor de edad", "anak SMA", "muridnya", "diperkosa", "violación"].every((title) => describesAbuse({ title })) && describesAbuse({ title: "Yoga", keywords: "yoga, underage" }) && describesAbuse({ title: "Yoga", categories: [{ name: "School" }] }));
+check("barely 18, forced, leaked and secretly filmed stay out of what the site puts forward itself", ["Amateur teen", "18 years old", "18 años", "Barely Legal", "novinha", "Leaked video", "hidden, cam", "Forcefully taken", "She passed out", "ibu dan anak", "Baltasar Ebang", "Deepfake", "incest"].every((title) => unfitToFeature({ title }) && !describesAbuse({ title })) && unfitToFeature({ title: "Yoga", categories: [{ name: "Teen" }] }));
+check("ordinary wording is left alone", ["Canteen", "kidding", "Older Men", "2018 year review", "60 FPS", "grape", "violin", "therapist", "10 years married", "Reinforced", "Workforce"].every((title) => !unfitToFeature({ title })));
+check("video ages read the provider's Central European time in winter and summer", formatAddedAgo("2026-01-10 12:30:00", Date.parse("2026-01-10T14:45:00Z")) === "3h ago" && formatAddedAgo("2026-07-15 14:00:00", Date.parse("2026-07-15T15:30:00Z")) === "3h ago" && formatAddedAgo("") === "");
+
 const liveGridSource = await readFile(new URL("../src/components/EpornerLiveVideoGrid.tsx", import.meta.url), "utf8");
 const homeSnapshotSource = await readFile(new URL("../src/components/EpornerHomeSnapshot.tsx", import.meta.url), "utf8");
 const categoryRouteSource = await readFile(new URL("../src/app/(app)/discover/external/category/[slug]/page.tsx", import.meta.url), "utf8");
@@ -72,6 +77,8 @@ const staticCategorySource = await readFile(new URL("../src/components/EpornerSt
 const performerPageSource = await readFile(new URL("../src/app/(app)/discover/pornstars/page.tsx", import.meta.url), "utf8");
 check("homepage uses the live grid with the static snapshot as initial data", homeSnapshotSource.includes("EpornerLiveVideoGrid") && homeSnapshotSource.includes("initialVideos={videos}"));
 check("live grid polls only visible pages and preserves the age gate", liveGridSource.includes("setInterval") && liveGridSource.includes("document.hidden") && liveGridSource.includes("ageConfirmed={ageConfirmed}"));
+const reelsSource = await readFile(new URL("../src/components/ReelsFeed.tsx", import.meta.url), "utf8");
+check("reels, which play live clips, never link to a permanent page that may not exist", reelsSource.includes("href={legacyVideoPath(reel.id)}") && !reelsSource.includes("externalVideoPath"));
 check("new live IDs use the working interactive detail route", liveGridSource.includes("legacyVideoPath(video.id)") && liveGridSource.includes("permanentIds.has(video.id)"));
 check("interactive category routes keep JSON-LD without duplicate static cards", categoryRouteSource.includes("jsonLdOnly") && staticCategorySource.includes("if (jsonLdOnly)"));
 check("interactive performer directory has no duplicate build-time section", performerPageSource.includes("return <EpornerPornstars />") && !performerPageSource.includes("EpornerStaticPerformerDirectory"));
