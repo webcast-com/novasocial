@@ -10,11 +10,13 @@ import type { EpornerVideo } from "@/lib/eporner/types";
  */
 export default function EpornerStaticVideoGrid({
   videos,
+  eyebrow = "Validated external metadata · 18+",
   heading = "Build-time catalog snapshot",
   emptyMessage = "No validated snapshot listings are available for this page.",
   limit,
 }: {
   videos: EpornerVideo[];
+  eyebrow?: string;
   heading?: string;
   emptyMessage?: string;
   limit?: number;
@@ -23,8 +25,8 @@ export default function EpornerStaticVideoGrid({
   return (
     <section data-static-video-grid aria-labelledby="static-video-grid-heading" className="space-y-4 rounded-3xl border border-slate-800 bg-slate-900/35 p-4 sm:p-5">
       <div>
-        <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">Validated external metadata · 18+</p>
-        <h2 id="static-video-grid-heading" className="mt-1 text-xl font-black text-white">{heading}</h2>
+        {eyebrow && <p className="mb-1 text-xs font-black uppercase tracking-[0.16em] text-indigo-300">{eyebrow}</p>}
+        <h2 id="static-video-grid-heading" className="text-xl font-black text-white">{heading}</h2>
       </div>
       {visible.length ? (
         <div className="grid grid-cols-2 gap-3 sm:gap-4 md:grid-cols-3 lg:grid-cols-4">

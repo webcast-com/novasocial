@@ -98,6 +98,11 @@ export function externalCategoryPath(slug, page = 1) {
     : `/discover/external/category/${safeSlug}/page/${page}/`;
 }
 
+export function keywordPath(slug) {
+  const safeSlug = String(slug ?? "");
+  return /^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(safeSlug) ? `/discover/external/keyword/${safeSlug}/` : "";
+}
+
 export function browsePath(slug = "") {
   if (!slug) return "/discover/external/browse/";
   if (!/^[a-z0-9]+(?:-[a-z0-9]+)*$/.test(slug)) return "";

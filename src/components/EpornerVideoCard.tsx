@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { useState } from "react";
-import { Eye, Heart, Play, Search, Star } from "lucide-react";
+import { Clock3, Eye, Heart, Play, Search, Star } from "lucide-react";
+import { formatAddedAgo } from "@/lib/eporner/client";
 import type { EpornerVideo } from "@/lib/eporner/types";
 import { epornerCategoryHref } from "@/lib/eporner/category-catalog";
 
@@ -34,6 +35,9 @@ interface EpornerVideoCardProps {
   saved?: boolean;
   onToggleSave?: (video: EpornerVideo) => void;
   onOpen?: () => void;
+  /** In a row of new videos: shows when the video was added instead of its rating, which
+   *  a new video rarely has, and leaves out "More like this". */
+  inNewRow?: boolean;
 }
 
 /**
@@ -49,6 +53,7 @@ export default function EpornerVideoCard({
   saved = false,
   onToggleSave,
   onOpen,
+  inNewRow = false,
 }: EpornerVideoCardProps) {
   const [failedSrc, setFailedSrc] = useState<string | null>(null);
   const thumbnail = video.default_thumb?.src ?? "";
@@ -122,20 +127,31 @@ export default function EpornerVideoCard({
           >
             {video.title}
           </h3>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-1 text-[10px] font-medium text-slate-400">
+          <div
+            className={`mt-1 flex items-center gap-x-3 text-[10px] font-medium text-slate-400 ${
+              inNewRow ? "h-4 overflow-hidden whitespace-nowrap" : "flex-wrap gap-y-1"
+            }`}
+          >
             <span className="inline-flex items-center gap-1.5">
               <Eye className="h-3 w-3 text-slate-500" aria-hidden="true" />
               {formatVideoCardViews(video.views)} views
             </span>
-            <span className="inline-flex items-center gap-1.5">
-              <Star className="h-3 w-3 text-slate-500" aria-hidden="true" />
-              {video.rate ? `${video.rate} / 5` : "Unrated"}
-            </span>
+            {inNewRow ? (
+              <span className="inline-flex items-center gap-1.5">
+                <Clock3 className="h-3 w-3 text-slate-500" aria-hidden="true" />
+                {formatAddedAgo(video.added)}
+              </span>
+            ) : (
+              <span className="inline-flex items-center gap-1.5">
+                <Star className="h-3 w-3 text-slate-500" aria-hidden="true" />
+                {video.rate ? `${video.rate} / 5` : "Unrated"}
+              </span>
+            )}
           </div>
         </div>
       </Link>
 
-      {relatedHref && (
+      {relatedHref && !inNewRow && (
         <Link
           href={relatedHref}
           aria-label={`Find more videos like ${video.title}`}

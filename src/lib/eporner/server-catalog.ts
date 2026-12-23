@@ -24,6 +24,15 @@ export interface StaticPerformerProfile extends EpornerPornstar {
   topics: Array<{ name: string; slug?: string; count: number }>;
 }
 
+/** A page about one word of `pages` in data/featured-keywords.json. */
+export interface StaticKeywordPage {
+  name: string;
+  slug: string;
+  /** Videos about it on Eporner; `videos` holds the ones picked for the page. */
+  totalCount: number;
+  videos: EpornerVideo[];
+}
+
 export interface StaticCatalog {
   generatedAt: string | null;
   videos: EpornerVideo[];
@@ -31,6 +40,7 @@ export interface StaticCatalog {
   performers: EpornerPornstar[];
   performerProfiles: StaticPerformerProfile[];
   sorts: Record<string, EpornerVideo[]>;
+  keywordPages: StaticKeywordPage[];
   homeListings: EpornerVideo[];
 }
 
@@ -63,6 +73,7 @@ interface RawManifest {
   performers?: unknown;
   performerProfiles?: unknown;
   sorts?: unknown;
+  keywordPages?: unknown;
   homeListingIds?: unknown;
 }
 
@@ -291,6 +302,18 @@ function normalizeProfiles(
   return output;
 }
 
+/** The build script already left out words with too few videos. */
+function normalizeKeywordPages(value: unknown, byId: Map<string, EpornerVideo>): StaticKeywordPage[] {
+  const pages = new Map<string, StaticKeywordPage>();
+  for (const raw of Array.isArray(value) ? value : []) {
+    const { name, slug, totalCount, videoIds } = asRecord(raw);
+    if (typeof name !== "string" || !name.trim() || typeof slug !== "string" || !SLUG.test(slug)) continue;
+    const videos = stringIds(videoIds, new Set(byId.keys())).map((id) => byId.get(id)!);
+    if (videos.length) pages.set(slug, { name, slug, totalCount: nonNegative(totalCount, videos.length), videos });
+  }
+  return [...pages.values()];
+}
+
 function fallbackManifest(): RawManifest {
   const snapshot = asRecord(readJson(path.join(process.cwd(), ".generated/eporner-catalog-snapshot.json")));
   const related = asRecord(readJson(path.join(process.cwd(), ".generated/eporner-performer-snapshot.json")));
@@ -373,6 +396,7 @@ function normalizeManifest(rawValue: unknown): StaticCatalog {
     performers,
     performerProfiles: normalizeProfiles(raw.performerProfiles, performers, videos, categories),
     sorts,
+    keywordPages: normalizeKeywordPages(raw.keywordPages, byId),
     homeListings: homeListings.length ? homeListings : [...videos].sort((a, b) => b.views - a.views).slice(0, 60),
   };
 }
@@ -391,6 +415,10 @@ export function getStaticVideo(id: string): EpornerVideo | undefined {
 
 export function getStaticCategory(slug: string): StaticCategory | undefined {
   return getStaticCatalog().categories.find((category) => category.slug === slug);
+}
+
+export function getStaticKeywordPage(slug: string): StaticKeywordPage | undefined {
+  return getStaticCatalog().keywordPages.find((page) => page.slug === slug);
 }
 
 export function getStaticPerformer(id: number | string): EpornerPornstar | undefined {

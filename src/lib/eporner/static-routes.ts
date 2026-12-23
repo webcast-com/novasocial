@@ -30,6 +30,11 @@ export function externalCategoryPath(slug: string, page = 1): string {
   return page > 1 ? `${base}page/${page}/` : base;
 }
 
+export function keywordPath(slug: string): string {
+  const value = String(slug ?? "");
+  return SLUG.test(value) ? `/discover/external/keyword/${encodeURIComponent(value)}/` : "";
+}
+
 export function browsePath(slug = ""): string {
   if (!slug) return "/discover/external/browse/";
   const value = String(slug);

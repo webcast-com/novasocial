@@ -15,6 +15,7 @@ import {
   browsePath,
   externalCategoryPath,
   externalVideoPath,
+  keywordPath,
   mergeSitemap,
   performerPath,
   readJson,
@@ -125,6 +126,9 @@ function sitemapEntries({ manifest, videos, categories, performers }) {
   for (const [order, ids] of Object.entries(manifest?.sorts || {})) {
     if (Array.isArray(ids) && ids.length) entries.push({ path: sortPath(order), changeFrequency: "daily", priority: "0.55", lastModified: lastmod });
   }
+  for (const page of manifest?.keywordPages || []) {
+    entries.push({ path: keywordPath(page?.slug), changeFrequency: "daily", priority: "0.6", lastModified: lastmod });
+  }
   // The existing live route is real; no reference room URL is invented for
   // NovaSocial's client-selected Supabase rooms.
   entries.push({ path: "/live/", changeFrequency: "weekly", priority: "0.6" });
@@ -158,6 +162,9 @@ async function auditRoutes({ manifest, videos, categories, performers }) {
     const route = sortPath(order);
     if (route && Array.isArray(ids) && ids.some((id) => validIds.has(id))) required.add(route);
   }
+  for (const page of manifest?.keywordPages || []) {
+    if (Array.isArray(page?.videoIds) && page.videoIds.some((id) => validIds.has(id))) required.add(keywordPath(page.slug));
+  }
   const missing = (await Promise.all([...required].map(async (route) => route && (await routeFileExists(OUT_DIR, route)) ? null : route))).filter(Boolean);
   if (missing.length) throw new Error(`Static export is missing ${missing.length} generated route(s): ${missing.slice(0, 5).join(", ")}`);
   return required.size;
@@ -176,7 +183,7 @@ async function writeDiscoveryText(entries) {
     }
   }
   base = base.split("\n<!-- eporner-generated -->")[0].trimEnd();
-  const categoryLinks = entries.filter((entry) => /^\/discover\/external\/category\/[a-z0-9-]+\/$/.test(entry.path)).slice(0, 100);
+  const categoryLinks = entries.filter((entry) => /^\/discover\/external\/(?:category|keyword)\/[a-z0-9-]+\/$/.test(entry.path)).slice(0, 120);
   const lines = [
     "<!-- eporner-generated -->",
     "## Generated external catalog",

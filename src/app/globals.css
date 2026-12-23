@@ -1,5 +1,29 @@
 @import "tailwindcss";
 
+/* Reels layout switches (used by ReelsFeed). `reel-short` is any screen with
+   little height, `reel-land` a phone held sideways. The other two follow the
+   size of the clip frame, not the screen, so the same clip works edge to edge on
+   a phone and in a desktop column: `reel-compact` is a frame with no height to
+   spare, `reel-wide` one with room beside the player instead of below it, and
+   `reel-tight` one with no room for a line of tags above the title. */
+@custom-variant reel-short (@media (max-height: 625px));
+@custom-variant reel-land (@media (orientation: landscape) and (max-height: 500px) and (min-width: 480px));
+@custom-variant reel-compact {
+  @container reel (max-height: 519px) or (min-aspect-ratio: 19/20) {
+    @slot;
+  }
+}
+@custom-variant reel-tight {
+  @container reel (max-height: 399px) or (min-aspect-ratio: 1/1) {
+    @slot;
+  }
+}
+@custom-variant reel-wide {
+  @container reel (min-aspect-ratio: 16/9) and (min-width: 540px) {
+    @slot;
+  }
+}
+
 :root {
   --bg: #020617;
   --bg-soft: #0f172a;
@@ -154,6 +178,33 @@ video, audio, img { max-width: 100%; }
 }
 .no-scrollbar::-webkit-scrollbar { display: none; }
 .no-scrollbar { -ms-overflow-style: none; scrollbar-width: none; }
+
+/* Reels: the player, the caption and the buttons each get their own area, so
+   nothing can sit on top of the embedded player's controls. */
+.reel-slide {
+  display: grid;
+  grid-template:
+    "top     top" auto
+    "player  player" minmax(0, 1fr)
+    "caption actions" auto / minmax(0, 1fr) auto;
+
+  @variant reel-wide {
+    /* The player reaches the bottom edge here: keep its controls off a phone's home bar. */
+    padding-bottom: env(safe-area-inset-bottom);
+    grid-template:
+      "player top" auto
+      "player caption" minmax(0, 1fr)
+      "player actions" auto / minmax(0, 1fr) clamp(200px, 32%, 300px);
+  }
+}
+/* Phone held sideways: the navbar would take a third of the screen, so the
+   reels stage gets all of it. Its own header still links home. A desktop window
+   that short (browser zoom) keeps the 122px navbar while the stage gets 290px. */
+body:has(#reels-feed) .dashboard-header-surface {
+  @variant reel-land {
+    @media (pointer: coarse), (max-height: 411px) { display: none; }
+  }
+}
 
 /* Reels: tiny equalizer shown next to "Playing" in the feed. */
 .reel-equalizer {

@@ -3,7 +3,8 @@ import { ArrowLeft, CalendarDays, Clock, ExternalLink, Eye, ShieldAlert } from "
 import { AgeGatedPlayer, AgeGatedThumbnail } from "@/components/discover/AgeGatedMedia";
 import { epornerCategoryHref } from "@/lib/eporner/category-catalog";
 import { epornerPerformerHref } from "@/lib/eporner/performer-catalog";
-import { externalVideoPath, legacyVideoPath } from "@/lib/eporner/static-routes";
+import { getStaticCatalog } from "@/lib/eporner/server-catalog";
+import { externalVideoPath, keywordPath, legacyVideoPath } from "@/lib/eporner/static-routes";
 import { breadcrumbListJsonLd, serializeJsonLd } from "@/lib/seo/jsonld";
 import { siteUrlForPath } from "@/lib/seo/metadata";
 import type { EpornerVideo } from "@/lib/eporner/types";
@@ -12,6 +13,7 @@ export default function EpornerStaticVideo({ video }: { video: EpornerVideo }) {
   const path = externalVideoPath(video.id);
   const canonical = siteUrlForPath(path);
   const categories = video.categories ?? [];
+  const topics = getStaticCatalog().keywordPages.filter((page) => page.videos.some((item) => item.id === video.id));
   const performers = video.pornstars ?? [];
   const description = `${video.title}. External adult video; playback and previews require age confirmation.`;
   const structuredData = {
@@ -58,7 +60,7 @@ export default function EpornerStaticVideo({ video }: { video: EpornerVideo }) {
         </div>
       </div>
       {performers.length > 0 && <nav aria-label="Featured performers" className="flex flex-wrap gap-2">{performers.map((performer) => <Link key={performer.id} href={epornerPerformerHref(performer)} className="rounded-full border border-indigo-400/20 bg-indigo-500/10 px-3 py-1.5 text-xs font-semibold text-indigo-100">{performer.name}</Link>)}</nav>}
-      {categories.length > 0 && <nav aria-label="Video categories" className="flex flex-wrap gap-2">{categories.map((category) => <Link key={category.id} href={epornerCategoryHref(category)} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300">{category.name}</Link>)}</nav>}
+      {categories.length + topics.length > 0 && <nav aria-label="Video categories" className="flex flex-wrap gap-2">{topics.map((topic) => <Link key={topic.slug} href={keywordPath(topic.slug)} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300">{topic.name}</Link>)}{categories.map((category) => <Link key={category.id} href={epornerCategoryHref(category)} className="rounded-full border border-slate-700 bg-slate-900 px-3 py-1.5 text-xs font-semibold text-slate-300">{category.name}</Link>)}</nav>}
       <section aria-label="Listing information" className="rounded-2xl border border-slate-800 bg-slate-900/45 p-4 sm:p-5">
         <h2 className="text-sm font-extrabold text-white">Listing information</h2>
         <dl className="mt-3 grid gap-3 text-xs sm:grid-cols-3">

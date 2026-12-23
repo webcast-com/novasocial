@@ -18,6 +18,7 @@ export const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "
 const MANIFEST_PATH = path.join(ROOT, ".generated/eporner-seo-manifest.json");
 const VIDEO_ROUTE = path.join(ROOT, "src/app/(app)/discover/external/video/[id]/page.tsx");
 const CONTINUATION_ROUTE = path.join(ROOT, "src/app/(app)/discover/external/category/[slug]/page/[page]/page.tsx");
+const KEYWORD_ROUTE = path.join(ROOT, "src/app/(app)/discover/external/keyword/[slug]/page.tsx");
 
 async function readManifest() {
   try {
@@ -47,9 +48,13 @@ export function emptyRouteModules(manifest) {
       Number(page?.page) > 1 && Array.isArray(page?.videoIds) && page.videoIds.some((id) => validIds.has(id)),
     ),
   );
+  const hasKeywordPage = (Array.isArray(manifest?.keywordPages) ? manifest.keywordPages : []).some((page) =>
+    Array.isArray(page?.videoIds) && page.videoIds.some((id) => validIds.has(id)),
+  );
   const empty = [];
   if (!videos.length) empty.push(VIDEO_ROUTE);
   if (!hasContinuation) empty.push(CONTINUATION_ROUTE);
+  if (!hasKeywordPage) empty.push(KEYWORD_ROUTE);
   return empty;
 }
 

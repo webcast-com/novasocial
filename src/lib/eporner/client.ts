@@ -198,6 +198,24 @@ export function videoIdFromUrl(url: string): string | null {
   return match?.[1] ?? null;
 }
 
+/** The provider's `added` is Central European time without an offset. */
+function addedAt(added: string): number {
+  const asUtc = Date.parse(`${added.replace(" ", "T")}Z`);
+  if (!Number.isFinite(asUtc)) return NaN;
+  const local = new Date(asUtc).toLocaleString("sv-SE", { timeZone: "Europe/Berlin" });
+  return asUtc - (Date.parse(`${local.replace(" ", "T")}Z`) - asUtc);
+}
+
+/** `Just added`, `5h ago`, `3d ago`, then weeks; "" when the date is unknown. */
+export function formatAddedAgo(added: string, now = Date.now()): string {
+  const hours = (now - addedAt(added)) / 3_600_000;
+  if (!Number.isFinite(hours)) return "";
+  if (hours < 1) return "Just added";
+  if (hours < 24) return `${Math.floor(hours)}h ago`;
+  if (hours < 24 * 14) return `${Math.floor(hours / 24)}d ago`;
+  return `${Math.floor(hours / (24 * 7))}w ago`;
+}
+
 /** `1234567` → `1.2M`, `1234` → `1.2K`. */
 export function formatViews(views: number): string {
   if (views >= 1_000_000) return `${(views / 1_000_000).toFixed(1).replace(/\.0$/, "")}M`;

@@ -190,6 +190,10 @@ check("Discover return state stores category, sort, and scroll in URL/session st
 check("saved videos use browser localStorage with a device-storage notice", existsSync(savedVideosPath) && readFileSync(savedVideosPath, "utf8").includes("window.localStorage") && browser.includes("stored on this device only"));
 check("manual Play next is offered without autoplay", detailComponent.includes("Play next") && !detailComponent.includes("setTimeout(() =>"));
 check("thumbnail rendering remains age-gated", videoCard.includes("ageConfirmed && thumbnail") && videoCard.includes('referrerPolicy="no-referrer"') && browser.includes("ageConfirmed={ageConfirmed}") && detailComponent.includes("ageConfirmed={ageConfirmed}"));
+const reelsFeed = readFileSync(path.join(root, "src/components/ReelsFeed.tsx"), "utf8");
+check("every reel links back to its video on eporner.com", reelsFeed.includes("Watch on Eporner") && reelsFeed.includes("href={sourceUrl}"));
+check("removed videos leave the saved list on Discover and the reels page", browser.includes("dropRemovedSavedVideos()") && reelsFeed.includes("dropRemovedSavedVideos()"));
+check("keyword rows wait for Discover's own requests", browser.includes("<EpornerKeywordRows") && browser.includes("ready={opened}"));
 check("Discover page exists", existsSync(pagePath));
 check("Discover view exists", existsSync(viewPath));
 const page = readFileSync(pagePath, "utf8");

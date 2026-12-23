@@ -14,6 +14,7 @@ import {
   Loader2,
   Film,
 } from "lucide-react";
+import EpornerKeywordRows from "@/components/EpornerKeywordRows";
 import EpornerVideoCard from "@/components/EpornerVideoCard";
 import GlassCard from "@/components/ui/GlassCard";
 import { Skeleton } from "@/components/ui/Skeleton";
@@ -26,7 +27,9 @@ import {
 } from "@/lib/eporner/client";
 import { AGE_CONFIRM_EVENT, AGE_KEY, DISCOVER_RETURN_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
-import { epornerCategoryHref, getEpornerCategoryByName } from "@/lib/eporner/category-catalog";
+import { epornerCategoryHref, getEpornerCategories, getEpornerCategoryByName } from "@/lib/eporner/category-catalog";
+import { cleanKeyword } from "@/lib/eporner/reel-keywords";
+import { dropRemovedSavedVideos } from "@/lib/eporner/removed-videos";
 import { getSavedVideos, toggleSavedVideo, type SavedEpornerVideo } from "@/lib/eporner/saved-videos";
 import type { EpornerCategory, EpornerSearchOrder, EpornerVideo } from "@/lib/eporner/types";
 
@@ -65,12 +68,16 @@ export default function EpornerBrowser() {
   const [totalCount, setTotalCount] = useState(0);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
-  const [categories, setCategories] = useState<EpornerCategory[]>([]);
+  // Starts from the checked-in list, so the rows and results below never move when the live one arrives.
+  const [categories, setCategories] = useState<EpornerCategory[]>(getEpornerCategories);
   const [categorySearch, setCategorySearch] = useState("");
   const [showCategoryPicker, setShowCategoryPicker] = useState(false);
   const [savedVideos, setSavedVideos] = useState<SavedEpornerVideo[]>([]);
   const [showSavedVideos, setShowSavedVideos] = useState(false);
   const [copiedCategoryUrl, setCopiedCategoryUrl] = useState(false);
+  /** The page's own requests have answered (or failed), so the keyword rows may load. */
+  const [opened, setOpened] = useState(false);
+  const resultsRef = useRef<HTMLDivElement>(null);
   const requestIdRef = useRef(0);
   const videosRef = useRef<EpornerVideo[]>([]);
 
@@ -216,7 +223,7 @@ export default function EpornerBrowser() {
 
   // Load catalog metadata for users and crawlers, even before playback consent.
   // A `?q=` URL opens the listing directly in that category.
-  useEffect(() => {
+  const openFromUrl = useCallback(() => {
     const params = new URLSearchParams(window.location.search);
     const nextQuery = params.get("q")?.trim() || "all";
     const requestedOrder = params.get("order");
@@ -226,16 +233,41 @@ export default function EpornerBrowser() {
     const requestedPage = Number(params.get("page"));
     const nextPage = Number.isInteger(requestedPage) && requestedPage > 0 ? requestedPage : 1;
 
-    // The URL is the external source being synced into this browser view.
-    // eslint-disable-next-line react-hooks/set-state-in-effect
     setQuery(nextQuery === "all" ? "" : nextQuery);
     setSubmittedQuery(nextQuery);
     setOrder(nextOrder);
-    void load(nextQuery, nextOrder, nextPage);
-    listCategories()
-      .then((list) => setCategories(list.categories))
-      .catch(() => setCategories([]));
+    return load(nextQuery, nextOrder, nextPage);
   }, [load]);
+
+  useEffect(() => {
+    // The URL is the external source being synced into this browser view.
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    const list = openFromUrl();
+    const categoryList = listCategories()
+      .then((result) => {
+        const usable = result.categories.filter((category) => cleanKeyword(category.name));
+        if (usable.length) setCategories(usable);
+      })
+      .catch(() => undefined);
+    // The provider asks for one request at a time, so the check of the saved list waits
+    // for these two, and the keyword rows wait for that.
+    void Promise.all([list, categoryList]).then(async () => {
+      const left = await dropRemovedSavedVideos();
+      if (left) setSavedVideos(left);
+      setOpened(true);
+    });
+  }, [openFromUrl]);
+
+  // Back and Forward between the rows and a keyword opened from one of them.
+  useEffect(() => {
+    const { pathname } = window.location;
+    const onPopState = () => {
+      const target = new URLSearchParams(window.location.search).get("q")?.trim() || "all";
+      if (window.location.pathname === pathname && target !== submittedQuery) void openFromUrl();
+    };
+    window.addEventListener("popstate", onPopState);
+    return () => window.removeEventListener("popstate", onPopState);
+  }, [submittedQuery, openFromUrl]);
 
   useEffect(() => {
     const category = submittedQuery === "all" ? "" : submittedQuery;
@@ -293,6 +325,13 @@ export default function EpornerBrowser() {
     setSubmittedQuery(next);
     syncBrowseUrl(next, order, 1);
     void load(next, order, 1);
+  };
+
+  /** "See all" in a keyword row: a step of its own in the history, so Back returns to the rows. */
+  const openKeyword = (keyword: string) => {
+    window.history.pushState(null, "", `/discover/?q=${encodeURIComponent(keyword)}`);
+    void openFromUrl();
+    window.requestAnimationFrame(() => resultsRef.current?.scrollIntoView({ block: "start" }));
   };
 
   const changeOrder = (next: EpornerSearchOrder) => {
@@ -556,8 +595,21 @@ export default function EpornerBrowser() {
         </div>
       )}
 
+      {/* Rows of new videos, unless the visitor is after something specific */}
+      {submittedQuery === "all" && order === "latest" && (
+        <EpornerKeywordRows
+          ready={opened}
+          ageConfirmed={ageConfirmed}
+          savedIds={savedVideos.map((video) => video.id)}
+          videoHref={videoDetailHref}
+          onToggleSave={toggleSave}
+          onOpen={saveBrowsePosition}
+          onSeeAll={openKeyword}
+        />
+      )}
+
       {/* Results */}
-      <div className="flex flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
+      <div ref={resultsRef} className="flex scroll-mt-20 flex-col gap-1 sm:flex-row sm:items-end sm:justify-between">
         <div>
           <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">Video library</p>
           <h3 className="mt-1 text-xl font-black text-white sm:text-2xl">
