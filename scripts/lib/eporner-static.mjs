@@ -1,4 +1,4 @@
-import { mkdir, readFile, rm, writeFile } from "node:fs/promises";
+import { mkdir, readFile, rm, stat, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildVideoSitemap } from "../generate-discover-sitemaps.mjs";
@@ -54,12 +54,13 @@ export async function writeRouteHtml(outDir, routePath, html) {
   return filePath;
 }
 
+/** Looks the page up without opening it. The route audit asks for every page at once,
+ *  and reading thousands of them at the same time takes more memory than Node may use. */
 export async function routeFileExists(outDir, routePath) {
   const filePath = routeFilePath(outDir, routePath);
   if (!filePath) return false;
   try {
-    await readFile(filePath, "utf8");
-    return true;
+    return (await stat(filePath)).isFile();
   } catch {
     return false;
   }
