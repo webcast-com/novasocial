@@ -1,8 +1,11 @@
 import Link from "next/link";
 import CuratedDiscoverIndex from "@/components/discover/CuratedDiscoverIndex";
 import EpornerBrowser from "@/components/EpornerBrowser";
+import { getStaticCatalog } from "@/lib/eporner/server-catalog";
+import { keywordPath } from "@/lib/eporner/static-routes";
 
 export default function DiscoverView() {
+  const { keywordPages } = getStaticCatalog();
   return (
     <div className="space-y-8">
       <CuratedDiscoverIndex />
@@ -16,6 +19,16 @@ export default function DiscoverView() {
             Browse category pages
           </Link>
         </div>
+        {keywordPages.length > 0 && (
+          <nav aria-label="Popular topics" className="flex flex-wrap items-center gap-2">
+            <span className="mr-1 text-sm font-bold text-slate-400">Popular topics</span>
+            {keywordPages.map((page) => (
+              <Link key={page.slug} href={keywordPath(page.slug)} className="inline-flex min-h-10 items-center rounded-full border border-slate-700 bg-slate-900 px-4 text-sm font-bold text-slate-200 transition hover:border-indigo-400/50 hover:text-white">
+                {page.name}
+              </Link>
+            ))}
+          </nav>
+        )}
         <EpornerBrowser />
       </section>
     </div>

@@ -3,7 +3,7 @@ import { getDiscoverCategories, getDiscoverVideos } from "@/lib/discover/catalog
 import { epornerCategoryPath, getEpornerCategories } from "@/lib/eporner/category-catalog";
 import { epornerPerformerPath, getEpornerPerformers } from "@/lib/eporner/performer-catalog";
 import { getStaticCatalog } from "@/lib/eporner/server-catalog";
-import { browsePath, externalCategoryPath, externalVideoPath, sortPath, STATIC_SORT_ORDERS } from "@/lib/eporner/static-routes";
+import { browsePath, externalCategoryPath, externalVideoPath, keywordPath, sortPath, STATIC_SORT_ORDERS } from "@/lib/eporner/static-routes";
 import { getSiteUrl } from "@/lib/seo/jsonld";
 import { siteUrlForPath } from "@/lib/seo/metadata";
 
@@ -93,7 +93,15 @@ export default function sitemap(): MetadataRoute.Sitemap {
       priority: 0.55,
     }));
 
-  const entries = [...publicRoutes, ...categories, ...videos, ...performerProfiles, ...externalCategories, ...externalVideos, ...sortRoutes];
+  const keywordPages: MetadataRoute.Sitemap = catalog.keywordPages.map((page) => ({
+    url: siteUrlForPath(keywordPath(page.slug)),
+    // Every build picks the videos again, so search engines should look again as well.
+    ...(catalog.generatedAt ? { lastModified: catalog.generatedAt } : {}),
+    changeFrequency: "daily",
+    priority: 0.6,
+  }));
+
+  const entries = [...publicRoutes, ...categories, ...videos, ...performerProfiles, ...externalCategories, ...keywordPages, ...externalVideos, ...sortRoutes];
   const seen = new Set<string>();
   return entries.filter((entry) => {
     if (seen.has(entry.url)) return false;

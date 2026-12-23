@@ -19,15 +19,32 @@ import {
   matchesPerformer,
 } from "./fetch-eporner-catalog.mjs";
 import { ROOT, readJson, writeJson } from "./lib/eporner-static.mjs";
+import { loadSiteModule } from "./lib/site-module.mjs";
 
 export const HUB_PAGE_SIZE = 60;
 export const HUB_MAX_REQUESTS_DEFAULT = 220;
+/** A word gets a page of its own only with plenty of videos: `matches` on Eporner, and
+ *  `videos` that are left after the filters. A page shows at most `size` of them. */
+export const KEYWORD_PAGES = Object.freeze({ words: 20, matches: 1000, videos: 24, size: 60 });
+/** How often a failed search is tried again: for one word, and in one build. */
+const KEYWORD_RETRIES = Object.freeze({ word: 2, build: 6 });
+/** The most watched of the last month, without low-quality copies. Far more than a page
+ *  holds, because the filters drop a good part. */
+const KEYWORD_SEARCH = {
+  order: "top-monthly",
+  lq: "0",
+  per_page: "300",
+  thumbsize: "big",
+  thumbs: "default",
+  fields: "pornstars,categories,quality",
+};
 export const MANIFEST_PATH = path.join(ROOT, ".generated/eporner-seo-manifest.json");
 const API_BASE = (process.env.NEXT_PUBLIC_EPORNER_API_BASE || "https://www.eporner.com/api/v2").replace(/\/+$/, "");
 const CATEGORY_PATH = path.join(ROOT, "data/eporner-categories.json");
 const PERFORMER_PATH = path.join(ROOT, "data/eporner-performers.json");
 const CATALOG_PATH = path.join(ROOT, ".generated/eporner-catalog-snapshot.json");
 const RELATED_PATH = path.join(ROOT, ".generated/eporner-performer-snapshot.json");
+const FEATURED_PATH = path.join(ROOT, "data/featured-keywords.json");
 const TIMEOUT_MS = 15_000;
 const SORT_LABELS = {
   latest: "Latest",
@@ -77,7 +94,11 @@ async function fetchJson(endpoint, params = {}) {
     signal: AbortSignal.timeout(TIMEOUT_MS),
     headers: { Accept: "application/json" },
   });
-  if (!response.ok) throw new Error(`${endpoint} -> HTTP ${response.status}`);
+  if (!response.ok) {
+    const error = new Error(`${endpoint} -> HTTP ${response.status}`);
+    error.retryAfter = Number(response.headers.get("retry-after")) || 0;
+    throw error;
+  }
   return response.json();
 }
 
@@ -335,7 +356,68 @@ async function acquireSortListings({ orders, videoIndex, generalListings, online
   return output;
 }
 
-function manifestFrom({ snapshot, categories, directory, profiles, listings, videoIndex, byCategory, totals, sorts, spent, budget, online }) {
+const waitSeconds = (seconds) => new Promise((resolve) => setTimeout(resolve, seconds * 1000));
+
+/**
+ * One page for each word of `pages` in data/featured-keywords.json. Without its videos such
+ * a page is worth nothing in a search engine, so a word with too few of them gets none, and
+ * a search that fails is tried again: the page would otherwise be gone until the next build.
+ */
+export async function fetchKeywordPages({ words, categories, videoIndex, api = fetchJson, wait = waitSeconds, log = () => {} }) {
+  const { cleanKeyword, keywordKey, keywordSlug, pickForKeyword } = await loadSiteModule("reel-keywords");
+  // A second page about the same thing would only compete with the first one.
+  const taken = new Map(categories.flatMap(({ name, slug }) => [name, slug].map((text) => [keywordKey(text), `the "${name}" category page`])));
+  const pages = [];
+  let retried = 0;
+
+  const search = async (query) => {
+    for (let attempt = 0; ; attempt += 1) {
+      try {
+        const data = await api("/video/search/", { query, ...KEYWORD_SEARCH });
+        if (!Array.isArray(data?.videos)) throw new Error("reply without a video list");
+        return data;
+      } catch (error) {
+        if (attempt >= KEYWORD_RETRIES.word || retried >= KEYWORD_RETRIES.build) throw error;
+        retried += 1;
+        // A provider that is busy says how many seconds to wait.
+        await wait(Math.min(error.retryAfter || 10, 60));
+      }
+    }
+  };
+
+  for (const [index, word] of words.entries()) {
+    const label = cleanKeyword(String(word));
+    const name = label.charAt(0).toUpperCase() + label.slice(1);
+    const key = keywordKey(label);
+    const skip = (reason) => log(`SEO: no keyword page for "${word}": ${reason}`);
+    const problem = index >= KEYWORD_PAGES.words ? `only the first ${KEYWORD_PAGES.words} words are used`
+      : !key ? "not a usable word"
+        : taken.has(key) ? `already covered by ${taken.get(key)}` : "";
+    if (problem) {
+      skip(problem);
+      continue;
+    }
+    taken.set(key, `the page for "${word}"`);
+    try {
+      const data = await search(label);
+      const totalCount = Number(data.total_count) || 0;
+      // The filter reads the full reply: `cleanVideos` shortens tags and drops a category.
+      const videos = cleanVideos(pickForKeyword(data.videos.filter(Boolean), label), KEYWORD_PAGES.size);
+      if (totalCount < KEYWORD_PAGES.matches || videos.length < KEYWORD_PAGES.videos) {
+        skip(`too few videos (${totalCount} on Eporner, ${videos.length} usable; needs ${KEYWORD_PAGES.matches} and ${KEYWORD_PAGES.videos})`);
+        continue;
+      }
+      for (const video of videos) addVideoToIndex(videoIndex, video);
+      pages.push({ name, slug: keywordSlug(label), totalCount, videoIds: videos.map((video) => video.id) });
+      log(`SEO: keyword page "${name}": ${videos.length} of ${totalCount} videos`);
+    } catch (error) {
+      skip(`search failed (${error.message})`);
+    }
+  }
+  return pages;
+}
+
+function manifestFrom({ snapshot, categories, directory, profiles, listings, videoIndex, byCategory, totals, sorts, keywordPages, spent, budget, online }) {
   const videos = [...videoIndex.values()].map((entry) => entry.video).filter(Boolean);
   const byId = new Map(videos.map((video) => [video.id, video]));
   const ids = (rows) => rows.map((video) => video.id).filter((id) => byId.has(id));
@@ -375,6 +457,7 @@ function manifestFrom({ snapshot, categories, directory, profiles, listings, vid
     performers: directory,
     performerProfiles: profileRows,
     sorts: Object.fromEntries(Object.entries(sorts).map(([order, idsForOrder]) => [order, idsForOrder.filter((id) => byId.has(id))])),
+    keywordPages,
     homeListingIds: home,
   };
 }
@@ -427,6 +510,10 @@ export async function generateManifest() {
     for (const video of videos) addVideoToIndex(videoIndex, video, slug);
   }
   const sorts = await acquireSortListings({ orders: SORT_ORDERS, videoIndex, generalListings: input.listings, online });
+  const words = (await readJson(FEATURED_PATH))?.pages;
+  const keywordPages = online && Array.isArray(words)
+    ? await fetchKeywordPages({ words, categories, videoIndex, log: console.log })
+    : [];
   const manifest = manifestFrom({
     ...input,
     categories,
@@ -434,6 +521,7 @@ export async function generateManifest() {
     byCategory,
     totals,
     sorts,
+    keywordPages,
     spent,
     budget,
     online,
@@ -442,7 +530,7 @@ export async function generateManifest() {
     throw new Error("EPORNER_CATALOG_REQUIRE_SNAPSHOT=1 but no validated listings are available.");
   }
   await writeJson(MANIFEST_PATH, manifest);
-  console.log(`SEO: wrote ${MANIFEST_PATH} (${manifest.videos.length} videos, ${manifest.categories.length} categories, ${manifest.performerProfiles.length} selected profiles)`);
+  console.log(`SEO: wrote ${MANIFEST_PATH} (${manifest.videos.length} videos, ${manifest.categories.length} categories, ${manifest.keywordPages.length} keyword pages, ${manifest.performerProfiles.length} selected profiles)`);
   return manifest;
 }
 

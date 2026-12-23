@@ -52,7 +52,7 @@ const ABUSE_WORDS = [
 ];
 
 /** Barely 18, forced, or leaked and secretly filmed: the site does not put these forward
- *  itself, in a keyword row, as a reels topic or in the keyword list. */
+ *  itself, in a keyword row, on a keyword page, as a reels topic or in the keyword list. */
 const UNFIT_WORDS = [
   /\b(?:eigh|nine)?teen|\b1[89][ ,-]*(?:yo\b|y\/o|years?\b|anos\b|ans\b|jahre|tahun|th birthday)|\byoung|\byouth|\bbarely legal|\bjove[nm]|\bnovinha|\bninfeta|\bjeune|少女/,
   /\bleak(?:s|ed)?\b|\bs[ck]andal|\bviral|\bhidden[ ,-]*cam|\bspy|\bvoyeur|\bcandid\b|\bupskirt|\bmms\b/,
@@ -86,7 +86,7 @@ export function describesAbuse(listing: ListingText): boolean {
   return says(ABUSE_WORDS, listing);
 }
 
-/** True when the site should not put a listing forward in a keyword row or topic. */
+/** True when the site should not put a listing forward in a keyword row, page or topic. */
 export function unfitToFeature(listing: ListingText): boolean {
   return describesAbuse(listing) || says(UNFIT_WORDS, listing);
 }
@@ -112,6 +112,55 @@ function usableKeyword(value: string): boolean {
 export function cleanKeyword(value: string): string {
   const label = normalize(value);
   return usableKeyword(label) ? label : "";
+}
+
+/** A word without its ending: "nurs" for both "nurse" and "nurses". */
+function stem(word: string): string {
+  return word.replace(/^(.{4,})es?$|^(.{2,}[^s])s$/, "$1$2");
+}
+
+/** Finds a word with its usual endings: "dance" in "dancing", "oil" in "oiled". A short
+ *  word gets fewer of them, or "car" would find "care". */
+function wordPattern(word: string): RegExp {
+  const start = stem(word);
+  return new RegExp(`\\b${start}(?:${start.length > 3 ? "e|es|s|ed|er|ers|ing|y" : "s|ed|y"})?\\b`);
+}
+
+/** The address of a keyword: `High heels` becomes `high-heels`. */
+export function keywordSlug(keyword: string): string {
+  return plain(keyword).replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "");
+}
+
+/** The same for "Nurse" and "Nurses", or "Step mom" and "Stepmom", which need only one page. */
+export function keywordKey(keyword: string): string {
+  return keywordSlug(keyword).split("-").map(stem).join("");
+}
+
+/** An AI video can show a real person who never agreed to it, and its words do not tell. */
+function madeByAi({ keywords, categories = [] }: ListingText): boolean {
+  return /(?:^|,)\s*ai\s*(?:,|$)/i.test([keywords, ...categories.map((category) => category?.name)].join(","));
+}
+
+/**
+ * The listings worth showing on a keyword's page, in the order they came. The provider's
+ * search also returns videos that never mention the word, so only those that do are kept:
+ * first the ones with it in the title, then the ones tagged with it. Uploads that repeat
+ * an earlier title are copies.
+ */
+export function pickForKeyword<T extends ListingText>(listings: readonly T[], keyword: string): T[] {
+  const patterns = keywordSlug(keyword).split("-").map(wordPattern);
+  const mentions = (text: string | undefined) => patterns.every((pattern) => pattern.test(plain(`${text ?? ""}`)));
+  const titles = new Set<string>();
+  const inTitle: T[] = [];
+  const inTags: T[] = [];
+  for (const listing of listings) {
+    const title = plain(`${listing.title ?? ""}`).replace(/[^\p{L}\p{N}]+/gu, " ").trim();
+    const matches = mentions(listing.title) ? inTitle : mentions(listing.keywords) ? inTags : null;
+    if (!matches || titles.has(title) || unfitToFeature(listing) || madeByAi(listing)) continue;
+    titles.add(title);
+    matches.push(listing);
+  }
+  return [...inTitle, ...inTags];
 }
 
 /** Split a provider keyword string into de-duplicated display labels. */

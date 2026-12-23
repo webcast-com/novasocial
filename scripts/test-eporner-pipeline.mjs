@@ -6,9 +6,11 @@ import path from "node:path";
 import {
   HUB_MAX_REQUESTS_DEFAULT,
   HUB_PAGE_SIZE,
+  KEYWORD_PAGES,
   addVideoToIndex,
   createVideoIndex,
   fetchHubRounds,
+  fetchKeywordPages,
   readRequestBudget,
   readSortOrders,
 } from "./generate-eporner-seo.mjs";
@@ -47,7 +49,7 @@ const second = video("abcdefghijl");
 
 // Exercise the actual browser-side TypeScript helpers.
 const { LIVE_CATALOG_REFRESH_MS, mergeLiveVideos, normalizeLiveVideos } = await loadSiteModule("live-catalog");
-const { cleanKeyword, describesAbuse, unfitToFeature } = await loadSiteModule("reel-keywords");
+const { cleanKeyword, describesAbuse, keywordKey, pickForKeyword, unfitToFeature } = await loadSiteModule("reel-keywords");
 const { formatAddedAgo } = await loadSiteModule("client");
 
 check("SEO page and request constants remain bounded", HUB_PAGE_SIZE === 60 && HUB_MAX_REQUESTS_DEFAULT === 220);
@@ -64,10 +66,17 @@ const unusableKeywords = featured.keywords.filter(
   (keyword, index) => index >= 12 || !cleanKeyword(String(keyword)) || featured.keywords.findIndex((other) => String(other).toLowerCase() === String(keyword).toLowerCase()) !== index,
 );
 check(`every featured keyword can be used${unusableKeywords.length ? `, except: ${unusableKeywords.join(", ")}` : ""}`, unusableKeywords.length === 0);
+const categoryKeys = JSON.parse(await readFile(new URL("../data/eporner-categories.json", import.meta.url), "utf8")).categories.flatMap(({ name, slug }) => [keywordKey(name), keywordKey(slug)]);
+const pageKeys = featured.pages.map((word) => keywordKey(cleanKeyword(String(word))));
+const unusablePages = featured.pages.filter((_, index) => index >= KEYWORD_PAGES.words || !pageKeys[index] || categoryKeys.includes(pageKeys[index]) || pageKeys.indexOf(pageKeys[index]) !== index);
+check(`every keyword page has a usable word that no category covers${unusablePages.length ? `, except: ${unusablePages.join(", ")}` : ""}`, unusablePages.length === 0);
 check("featured rows hold 4 to 20 videos", Number.isInteger(featured.perRow) && featured.perRow >= 4 && featured.perRow <= 20);
 check("wording that suggests a minor or rape is recognised in titles, tags and categories", ["16yo", "17 years old", "schoolgirl", "High School", "menor de edad", "anak SMA", "muridnya", "diperkosa", "violación"].every((title) => describesAbuse({ title })) && describesAbuse({ title: "Yoga", keywords: "yoga, underage" }) && describesAbuse({ title: "Yoga", categories: [{ name: "School" }] }));
 check("barely 18, forced, leaked and secretly filmed stay out of what the site puts forward itself", ["Amateur teen", "18 years old", "18 años", "Barely Legal", "novinha", "Leaked video", "hidden, cam", "Forcefully taken", "She passed out", "ibu dan anak", "Baltasar Ebang", "Deepfake", "incest"].every((title) => unfitToFeature({ title }) && !describesAbuse({ title })) && unfitToFeature({ title: "Yoga", categories: [{ name: "Teen" }] }));
 check("ordinary wording is left alone", ["Canteen", "kidding", "Older Men", "2018 year review", "60 FPS", "grape", "violin", "therapist", "10 years married", "Reinforced", "Workforce"].every((title) => !unfitToFeature({ title })));
+check("a keyword finds its other endings but no longer words", [["Dance", "Belly dancing"], ["Stockings", "Black stocking"], ["Oil", "Oiled up"], ["Romantic", "ROMÁNTIC"]].every(([word, title]) => pickForKeyword([{ title }], word).length === 1) && [["Oil", "Boiling"], ["Gym", "Gymnastics"], ["Office", "Official"]].every(([word, title]) => pickForKeyword([{ title }], word).length === 0));
+check("a keyword page puts titles with the word first and leaves out copies, refused and unrelated listings", pickForKeyword([{ title: "Stretching", keywords: "home, yoga" }, { title: "Yoga One" }, { title: "yoga  one!" }, { title: "Yoga teen" }, { title: "Cooking", keywords: "food" }], "Yoga").map((item) => item.title).join() === "Yoga One,Stretching");
+check("a keyword page leaves AI videos out", pickForKeyword([{ title: "Yoga 1", categories: [{ name: "AI" }] }, { title: "Yoga 2", keywords: "ai, asian" }, { title: "Yoga with Ai Uehara", keywords: "asian, Yoga with Ai Uehara" }], "Yoga").map((item) => item.title).join() === "Yoga with Ai Uehara");
 check("video ages read the provider's Central European time in winter and summer", formatAddedAgo("2026-01-10 12:30:00", Date.parse("2026-01-10T14:45:00Z")) === "3h ago" && formatAddedAgo("2026-07-15 14:00:00", Date.parse("2026-07-15T15:30:00Z")) === "3h ago" && formatAddedAgo("") === "");
 
 const liveGridSource = await readFile(new URL("../src/components/EpornerLiveVideoGrid.tsx", import.meta.url), "utf8");
@@ -162,12 +171,46 @@ check("same-name performers retain distinct exact-ID routes", cleanPerformers([p
   check("hub page size cannot exceed the validated 60-row cap", requestedPageSize === String(HUB_PAGE_SIZE));
 }
 
-check("empty snapshots hide only routes without real params", emptyRouteModules({}).length === 2);
-check("validated videos keep their permanent route", emptyRouteModules({ videos: [first] }).length === 1);
+{
+  const calls = [];
+  const waits = [];
+  const log = [];
+  const videoIndex = createVideoIndex();
+  const rows = (word, amount) => Array.from({ length: amount }, (_, index) => video(`${word}${String(index).padStart(11 - word.length, "0")}`, `${word} ${index}`));
+  const replies = {
+    Yoga: () => {
+      if (calls.length === 1) throw Object.assign(new Error("HTTP 503"), { retryAfter: 7 });
+      return { total_count: 5000, videos: [...rows("yoga", 80), { ...video("yogateen000", "Yoga refused"), categories: [{ id: 1, name: "Teen", slug: "teens" }] }] };
+    },
+    Rare: () => ({ total_count: KEYWORD_PAGES.matches - 1, videos: rows("rare", 80) }),
+    Loose: () => ({ total_count: 5000, videos: [...rows("loose", KEYWORD_PAGES.videos - 1), ...rows("other", 80)] }),
+    Down: () => { throw new Error("HTTP 500"); },
+  };
+  const pages = await fetchKeywordPages({
+    words: ["Yoga", "yoga", "Massages", "Teen", "Rare", "Loose", "Down"],
+    categories: [{ name: "Massage", slug: "massage" }],
+    videoIndex,
+    api: async (_endpoint, params) => {
+      calls.push(params);
+      return replies[params.query]();
+    },
+    wait: async (seconds) => waits.push(seconds),
+    log: (line) => log.push(line),
+  });
+  check("only a word with plenty of usable videos gets a page", pages.length === 1 && pages[0].slug === "yoga" && pages[0].totalCount === 5000 && pages[0].videoIds.length === KEYWORD_PAGES.size);
+  check("a keyword page's videos get pages of their own", videoIndex.size === KEYWORD_PAGES.size && pages[0].videoIds.every((id) => videoIndex.has(id)));
+  check("a failed keyword search is tried again after the wait the provider asks for", calls.map((call) => call.query).join() === "Yoga,Yoga,Rare,Loose,Down,Down,Down" && waits.join() === "7,10,10");
+  check("keyword pages leave low-quality uploads out", calls.every((call) => call.lq === "0" && call.order === "top-monthly"));
+  check("the build log says why a word has no page", ["yoga", "Massages", "Teen", "Rare", "Loose", "Down"].every((word) => log.some((line) => line.includes(`no keyword page for "${word}"`))) && log.some((line) => line.includes('"Massage" category page')));
+}
+
+check("empty snapshots hide only routes without real params", emptyRouteModules({}).length === 3);
+check("validated videos keep their permanent route", emptyRouteModules({ videos: [first] }).length === 2);
+check("keyword pages keep their route", emptyRouteModules({ videos: [first], keywordPages: [{ slug: "yoga", videoIds: [first.id] }] }).length === 1);
 check("validated continuations keep their nested route", emptyRouteModules({
   videos: [first],
   categories: [{ slug: "amateur", pages: [{ page: 2, videoIds: [first.id] }] }],
-}).length === 0);
+}).length === 1);
 
 check("base path normalization accepts a missing leading slash", normalizeBasePath("novasocial/") === "/novasocial");
 check("site URL path prefixes are preserved", getSiteUrl({ NEXT_PUBLIC_SITE_URL: "https://example.test/novasocial" }) === "https://example.test/novasocial");
