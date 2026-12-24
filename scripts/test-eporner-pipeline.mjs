@@ -17,7 +17,7 @@ import {
 import { emptyRouteModules } from "./build-eporner-static.mjs";
 import { cleanPerformers } from "./fetch-eporner-catalog.mjs";
 import { absoluteUrl, getSiteUrl, normalizeBasePath } from "./lib/site-url.mjs";
-import { mergeSitemap, SITE_URL } from "./lib/eporner-static.mjs";
+import { mergeSitemap, routeFileExists, SITE_URL } from "./lib/eporner-static.mjs";
 import { loadSiteModule } from "./lib/site-module.mjs";
 
 let passed = 0;
@@ -258,6 +258,11 @@ check("absolute URLs retain the deployment prefix", absoluteUrl("/discover/", { 
     check("sitemap excludes excluded categories and off-site URLs", !xml.includes("/teens/") && !xml.includes("outside.test"));
     check("valid legacy compatibility queries are preserved", xml.includes(queryVideo) && xml.includes(queryPerformer) && xml.includes("page=2") && xml.includes("order=latest"));
     check("sitemap returns unique URL keys", new Set(urls).size === urls.length && SITE_URL.length > 0);
+    // Reading every page only to see that it exists once ended the live build with an out-of-memory crash.
+    const unreadable = path.join(outDir, "unreadable", "index.html");
+    await mkdir(path.dirname(unreadable));
+    await writeFile(unreadable, "<html></html>", { mode: 0o000 });
+    check("an exported page is found without being opened", (await routeFileExists(outDir, "/unreadable/")) && !(await routeFileExists(outDir, "/discover/")));
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }
