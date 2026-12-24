@@ -129,6 +129,7 @@ export default function RootLayout({ children }: { children: ReactNode }) {
         <script type="application/ld+json" dangerouslySetInnerHTML={{ __html: siteIdentityJsonLd }} />
         <meta name="msapplication-TileColor" content="#4f46e5" />
         <meta name="apple-mobile-web-app-capable" content="yes" />
+        <script src="https://analytics.ahrefs.com/analytics.js" data-key="p20AKViV2ds6AsTHvIaXvQ" async />
       </head>
       <body className="bg-slate-950 text-slate-100 antialiased selection:bg-indigo-600 selection:text-white">
         {children}
