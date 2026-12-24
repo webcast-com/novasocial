@@ -15,6 +15,15 @@ const EXCLUDED_CATEGORIES = new Set(["teens", "teen"]);
 
 export default function sitemap(): MetadataRoute.Sitemap {
   const catalog = getStaticCatalog();
+  // Per the sitemap protocol, <lastmod> must be the date the linked page was
+  // last modified, not the date the sitemap was generated. Snapshot-derived
+  // pages only change when the catalog data refreshes, and the snapshot keeps
+  // its previous generatedAt when no refresh succeeded, so it tracks content
+  // changes rather than build time.
+  const snapshotLastModified = catalog.generatedAt && Number.isFinite(Date.parse(catalog.generatedAt))
+    ? catalog.generatedAt
+    : undefined;
+  const snapshotDates = snapshotLastModified ? { lastModified: snapshotLastModified } : {};
   const routes: Array<{ path: string; priority: number; changeFrequency: "daily" | "weekly" | "monthly" }> = [
     { path: "", priority: 1, changeFrequency: "daily" },
     { path: "join", priority: 0.8, changeFrequency: "weekly" },
@@ -37,11 +46,20 @@ export default function sitemap(): MetadataRoute.Sitemap {
     changeFrequency: route.changeFrequency,
     priority: route.priority,
   }));
-  const categories: MetadataRoute.Sitemap = getDiscoverCategories().map((category) => ({
-    url: siteUrlForPath(`/discover/category/${category.slug}/`),
-    changeFrequency: "weekly",
-    priority: 0.6,
-  }));
+  const categories: MetadataRoute.Sitemap = getDiscoverCategories().map((category) => {
+    // A category page's content is its video set, so it was last modified
+    // when its newest video was published.
+    const newestPublished = category.videos.reduce((latest, video) => {
+      const published = Date.parse(video.publishedAt);
+      return Number.isFinite(published) && published > latest ? published : latest;
+    }, Number.NEGATIVE_INFINITY);
+    return {
+      url: siteUrlForPath(`/discover/category/${category.slug}/`),
+      ...(Number.isFinite(newestPublished) ? { lastModified: new Date(newestPublished) } : {}),
+      changeFrequency: "weekly",
+      priority: 0.6,
+    };
+  });
   const videos: MetadataRoute.Sitemap = getDiscoverVideos().map((video) => ({
     url: siteUrlForPath(`/discover/video/${video.slug}/`),
     lastModified: new Date(video.publishedAt),
@@ -52,6 +70,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const performerRecords = catalog.performers.length ? catalog.performers : getEpornerPerformers();
   const performerProfiles: MetadataRoute.Sitemap = performerRecords.map((performer) => ({
     url: `${siteUrl}${epornerPerformerPath(performer.id)}`,
+    ...snapshotDates,
     changeFrequency: "monthly",
     priority: 0.5,
   }));
@@ -59,9 +78,10 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const externalCategoryRecords = (catalog.categories.length ? catalog.categories : getEpornerCategories())
     .filter((category) => !EXCLUDED_CATEGORIES.has(category.slug));
   const externalCategories: MetadataRoute.Sitemap = [
-    { url: siteUrlForPath("/discover/external/category/"), changeFrequency: "weekly", priority: 0.5 },
+    { url: siteUrlForPath("/discover/external/category/"), ...snapshotDates, changeFrequency: "weekly", priority: 0.5 },
     ...externalCategoryRecords.map((category) => ({
       url: siteUrlForPath(epornerCategoryPath(category.slug)),
+      ...snapshotDates,
       changeFrequency: "weekly" as const,
       priority: 0.45,
     })),
@@ -69,12 +89,14 @@ export default function sitemap(): MetadataRoute.Sitemap {
       .filter((page) => page.page > 1 && page.videos.length > 0 && !EXCLUDED_CATEGORIES.has(category.slug))
       .map((page) => ({
         url: siteUrlForPath(externalCategoryPath(category.slug, page.page)),
+        ...snapshotDates,
         changeFrequency: "weekly" as const,
         priority: 0.4,
       }))),
-    { url: siteUrlForPath(browsePath()), changeFrequency: "weekly", priority: 0.5 },
+    { url: siteUrlForPath(browsePath()), ...snapshotDates, changeFrequency: "weekly", priority: 0.5 },
     ...externalCategoryRecords.map((category) => ({
       url: siteUrlForPath(browsePath(category.slug)),
+      ...snapshotDates,
       changeFrequency: "weekly" as const,
       priority: 0.45,
     })),
@@ -82,6 +104,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
 
   const externalVideos: MetadataRoute.Sitemap = catalog.videos.map((video) => ({
     url: siteUrlForPath(externalVideoPath(video.id)),
+    ...snapshotDates,
     changeFrequency: "monthly",
     priority: 0.65,
   }));
@@ -89,6 +112,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
     .filter((order) => (catalog.sorts[order.value]?.length ?? 0) > 0)
     .map((order) => ({
       url: siteUrlForPath(sortPath(order.value)),
+      ...snapshotDates,
       changeFrequency: "daily" as const,
       priority: 0.55,
     }));
@@ -96,7 +120,7 @@ export default function sitemap(): MetadataRoute.Sitemap {
   const keywordPages: MetadataRoute.Sitemap = catalog.keywordPages.map((page) => ({
     url: siteUrlForPath(keywordPath(page.slug)),
     // Every build picks the videos again, so search engines should look again as well.
-    ...(catalog.generatedAt ? { lastModified: catalog.generatedAt } : {}),
+    ...snapshotDates,
     changeFrequency: "daily",
     priority: 0.6,
   }));

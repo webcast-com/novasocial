@@ -48,6 +48,21 @@ export function buildSitemapData({ siteUrl = SITE_URL, categories = [], videos =
   };
 }
 
+/**
+ * Normalize a source date into the W3C `YYYY-MM-DD` form allowed by the
+ * sitemap protocol's `<lastmod>` definition. Provider timestamps such as
+ * `2024-03-05 14:30:00` keep their calendar day instead of being shifted
+ * through a timezone round-trip; unparseable values yield "" so no date is
+ * advertised rather than a fabricated one.
+ */
+export function sitemapLastmod(value) {
+  if (typeof value !== "string" || !value) return "";
+  const datePart = value.slice(0, 10);
+  if (/^\d{4}-\d{2}-\d{2}$/.test(datePart) && Number.isFinite(Date.parse(datePart))) return datePart;
+  const parsed = Date.parse(value);
+  return Number.isFinite(parsed) ? new Date(parsed).toISOString().slice(0, 10) : "";
+}
+
 function isHttpUrl(value) {
   if (typeof value !== "string") return false;
   try {
@@ -98,9 +113,14 @@ function videoSitemapEntry(video, siteUrl) {
   const uniqueTags = [...new Set([...categories, ...tags])]
     .filter((tag) => typeof tag === "string" && tag.trim())
     .slice(0, 32);
+  // <lastmod> must reflect when the linked page's content changed: curated
+  // pages track their publication date, external pages their provider upload
+  // date. Missing dates are omitted, never replaced by the build time.
+  const lastmod = sitemapLastmod(video.lastModified ?? video.publishedAt ?? video.added);
   const lines = [
     "  <url>",
     `    <loc>${xmlEscape(pageUrl)}</loc>`,
+    ...(lastmod ? [`    <lastmod>${lastmod}</lastmod>`] : []),
     "    <video:video>",
     `      <video:thumbnail_loc>${xmlEscape(`${siteUrl}/discover-preview-gated.svg`)}</video:thumbnail_loc>`,
     `      <video:title>${xmlEscape(video.title.slice(0, 100))}</video:title>`,
@@ -151,6 +171,7 @@ export function externalVideoSitemapEntries(...snapshots) {
       playerUrl: video.embed,
       contentUrl: video.url,
       durationSeconds: video.length_sec,
+      lastModified: video.added,
       categories: video.categories.map((category) => category.name),
       tags: [...new Set([...performerNames, ...keywordTags])].slice(0, 32),
     });

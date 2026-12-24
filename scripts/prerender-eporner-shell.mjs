@@ -48,6 +48,7 @@ function externalSitemapRecord(video) {
     playerUrl: video.embed,
     contentUrl: video.url,
     durationSeconds: video.length_sec,
+    lastModified: video.added,
     categories: (Array.isArray(video.categories) ? video.categories : []).map((category) => category.name).filter(Boolean),
     tags: [...new Set([...performerNames, ...keywordTags])].slice(0, 32),
   };
@@ -62,6 +63,7 @@ function curatedSitemapRecord(video) {
     playerUrl: video.playerUrl || "",
     contentUrl: video.sourceUrl || "",
     durationSeconds: video.durationSeconds,
+    lastModified: video.publishedAt,
     categories: Array.isArray(video.categories) ? video.categories : [],
     tags: Array.isArray(video.tags) ? video.tags : [],
   };
