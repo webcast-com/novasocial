@@ -1,7 +1,7 @@
 import { readFileSync, existsSync } from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { buildSitemapData, buildVideoSitemap, seoTitle } from "./generate-discover-sitemaps.mjs";
+import { buildSitemapData, buildVideoSitemap, seoTitle, sitemapLastmod } from "./generate-discover-sitemaps.mjs";
 
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 let failures = 0;
@@ -64,6 +64,10 @@ const xml = buildVideoSitemap({ siteUrl: "https://nova.hyper.co.ke", videos: [te
 check("generated video sitemap points to the first-party page", xml.includes("https://nova.hyper.co.ke/discover/video/curated-example/"));
 check("generated video sitemap escapes curated metadata", xml.includes("A &lt;title&gt; &amp; &quot;quoted&quot;") && xml.includes("Curated description &amp; details."));
 check("video sitemap uses a neutral thumbnail until age confirmation", xml.includes("/discover-preview-gated.svg") && !xml.includes("media.example.test/thumb.jpg"));
+check("video sitemap advertises the page's own content date as lastmod", xml.includes("<lastmod>2026-12-17</lastmod>"));
+check("lastmod normalizes provider and ISO timestamps to YYYY-MM-DD", sitemapLastmod("2024-03-05 14:30:00") === "2024-03-05" && sitemapLastmod("2026-12-17T00:00:00.000Z") === "2026-12-17" && sitemapLastmod("not-a-date") === "" && sitemapLastmod(undefined) === "");
+check("main sitemap stamps snapshot pages with the refresh date, not the build date", sitemap.includes("snapshotLastModified") && sitemap.includes("catalog.generatedAt && Number.isFinite(Date.parse(catalog.generatedAt))"));
+check("curated category lastmod follows the newest video in the category", sitemap.includes("lastModified: new Date(newestPublished)"));
 const routes = buildSitemapData({
   siteUrl: "https://nova.hyper.co.ke",
   categories: ["Sample & category"],
