@@ -102,11 +102,16 @@ function videoSitemapEntry(video, siteUrl) {
   if (!video || typeof video.title !== "string" || !video.title.trim() || typeof video.description !== "string" || !video.description.trim()) return null;
   const pageUrl = videoPageUrl(video, siteUrl);
   const playerUrl = typeof video.playerUrl === "string" ? video.playerUrl : "";
-  const contentUrl = typeof video.contentUrl === "string" ? video.contentUrl : "";
+  const thumbnailUrl = typeof video.thumbnailUrl === "string" ? video.thumbnailUrl : "";
   const hasPlayer = isHttpUrl(playerUrl) && playerUrl !== pageUrl;
-  const hasContent = isHttpUrl(contentUrl) && contentUrl !== pageUrl;
-  // Google requires either a player or a content URL. Never emit an incomplete entry.
-  if (!isHttpUrl(pageUrl) || (!hasPlayer && !hasContent)) return null;
+  const hasThumbnail = isHttpUrl(thumbnailUrl);
+  // Google needs a player URL plus a real image thumbnail — its supported
+  // thumbnail formats are jpg/png/gif/bmp/tiff, so the age-gated SVG
+  // placeholder would fail validation on every entry. content_loc is never
+  // advertised: our source URLs are watch pages, not media files, and an
+  // invalid content_loc only earns crawl errors. Never emit an incomplete
+  // entry.
+  if (!isHttpUrl(pageUrl) || !hasPlayer || !hasThumbnail) return null;
 
   const categories = Array.isArray(video.categories) ? video.categories : [];
   const tags = Array.isArray(video.tags) ? video.tags : [];
@@ -122,11 +127,10 @@ function videoSitemapEntry(video, siteUrl) {
     `    <loc>${xmlEscape(pageUrl)}</loc>`,
     ...(lastmod ? [`    <lastmod>${lastmod}</lastmod>`] : []),
     "    <video:video>",
-    `      <video:thumbnail_loc>${xmlEscape(`${siteUrl}/discover-preview-gated.svg`)}</video:thumbnail_loc>`,
+    `      <video:thumbnail_loc>${xmlEscape(thumbnailUrl)}</video:thumbnail_loc>`,
     `      <video:title>${xmlEscape(video.title.slice(0, 100))}</video:title>`,
     `      <video:description>${xmlEscape(video.description.slice(0, 500))}</video:description>`,
   ];
-  if (hasContent) lines.push(`      <video:content_loc>${xmlEscape(contentUrl)}</video:content_loc>`);
   if (hasPlayer) lines.push(`      <video:player_loc>${xmlEscape(playerUrl)}</video:player_loc>`);
   if (Number.isInteger(video.durationSeconds) && video.durationSeconds >= 1 && video.durationSeconds <= 28800) lines.push(`      <video:duration>${video.durationSeconds}</video:duration>`);
   lines.push("      <video:family_friendly>no</video:family_friendly>");
@@ -170,6 +174,7 @@ export function externalVideoSitemapEntries(...snapshots) {
       description,
       playerUrl: video.embed,
       contentUrl: video.url,
+      thumbnailUrl: video.default_thumb?.src,
       durationSeconds: video.length_sec,
       lastModified: video.added,
       categories: video.categories.map((category) => category.name),

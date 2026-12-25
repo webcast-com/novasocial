@@ -113,6 +113,7 @@ check("video detail loads related videos by category", detailComponent.includes(
 check("Play next navigates and same-route URL changes reload the player", detailComponent.includes("const playNext") && detailComponent.includes("router.push(videoDetailHref(next.id))") && detailComponent.includes("useSearchParams") && detailComponent.includes("key={video.id}") && detailComponent.includes("<Suspense"));
 check("stale video and related requests are ignored", detailComponent.includes("requestId !== videoRequest.current") && detailComponent.includes("return () => { videoRequest.current += 1; }"));
 check("video detail exposes VideoObject structured data", detailComponent.includes("VideoObject") && detailComponent.includes("application/ld+json"));
+check("video detail JSON-LD prefers the real provider thumbnail", detailComponent.includes("video.default_thumb?.src ||") && !detailComponent.includes("const thumbnail = `${window.location.origin}/discover-preview-gated.svg`;"));
 check("video detail updates its dynamic og:url to the canonical video URL", detailComponent.includes('meta[property="og:url"]') && detailComponent.includes('ogUrlTag.content = canonicalUrl'));
 check("performer profiles update their dynamic og:url", readFileSync(pornstarProfileComponentPath, "utf8").includes('meta[property="og:url"]') && readFileSync(pornstarProfileComponentPath, "utf8").includes('ogUrl?.setAttribute("content", canonicalUrl)'));
 check("video details load before player consent", detailComponent.includes("Fetch public video metadata") && detailComponent.includes("age-gated"));
@@ -175,6 +176,8 @@ check("performer profile has a main H1 in loading, error, and loaded states", (p
 check("brand wordmark is not a page H1", !readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8").includes("<h1"));
 const appShell = readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
 check("public Discover content renders before app bootstrap with a single page H1", appShell.includes("loading && !isPublicDiscoverPage") && appShell.includes("{loadingHeading(pathname)}"));
+check("footer links line up with the homepage catalog sections", appShell.includes('href="/discover/"') && appShell.includes('href="/discover/pornstars/"') && appShell.includes('href="/discover/external/browse/"') && appShell.includes("Videos • Analytics"));
+check("footer nav links carry accent colours", ["text-indigo-300 hover:text-indigo-200", "text-rose-300 hover:text-rose-200", "text-emerald-300 hover:text-emerald-200", "text-sky-300 hover:text-sky-200", "text-amber-300 hover:text-amber-200", "text-purple-300 hover:text-purple-200"].every((classes) => appShell.includes(classes)));
 const discoveryTitles = [
   "Adult Video Discovery and Categories (18+) | VibePulse",
   "Performer Directory and Profiles (18+) | VibePulse",

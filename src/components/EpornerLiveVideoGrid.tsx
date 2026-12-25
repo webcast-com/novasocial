@@ -96,13 +96,8 @@ export default function EpornerLiveVideoGrid({
 
   const visible = videos.slice(0, limit);
   return (
-    <section data-live-video-grid aria-labelledby="live-video-grid-heading" className="space-y-4">
+    <section data-live-video-grid className="space-y-4">
       <div className="flex flex-wrap items-end justify-between gap-3">
-        <div>
-          <p className="text-xs font-black uppercase tracking-[0.16em] text-indigo-300">Live external catalog · 18+</p>
-          <h2 id="live-video-grid-heading" className="mt-1 text-xl font-black text-white">Popular snapshot listings</h2>
-          <p className="mt-1 max-w-2xl text-xs leading-relaxed text-slate-400">The build-time snapshot is shown first; live results refresh every five minutes while this page is open. Permanent pages and sitemaps update on deployment.</p>
-        </div>
         <button
           type="button"
           onClick={() => void load()}

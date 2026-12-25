@@ -23,7 +23,8 @@ export default function EpornerStaticVideo({ video }: { video: EpornerVideo }) {
         "@type": "VideoObject",
         name: video.title,
         description,
-        thumbnailUrl: [siteUrlForPath("/discover-preview-gated.svg")],
+        // Real provider thumbnail for crawler metadata; user-visible previews stay age-gated.
+        thumbnailUrl: [video.default_thumb?.src || siteUrlForPath("/discover-preview-gated.svg")],
         ...(Number.isFinite(Date.parse(video.added)) ? { uploadDate: new Date(video.added).toISOString() } : {}),
         ...(video.length_sec > 0 ? { duration: `PT${Math.floor(video.length_sec)}S` } : {}),
         embedUrl: video.embed,

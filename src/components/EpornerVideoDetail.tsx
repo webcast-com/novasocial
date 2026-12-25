@@ -164,8 +164,8 @@ function EpornerVideoDetailContent() {
     if (ogDescriptionTag) ogDescriptionTag.content = description;
     if (ogUrlTag) ogUrlTag.content = canonicalUrl;
 
-    // Keep real preview files behind age confirmation, including crawler-facing video metadata.
-    const thumbnail = `${window.location.origin}/discover-preview-gated.svg`;
+    // Crawler-facing metadata advertises the real thumbnail; user-visible previews stay age-gated.
+    const thumbnail = video.default_thumb?.src || `${window.location.origin}/discover-preview-gated.svg`;
     const structuredData = document.createElement("script");
     structuredData.type = "application/ld+json";
     structuredData.dataset.videoSeo = "true";
