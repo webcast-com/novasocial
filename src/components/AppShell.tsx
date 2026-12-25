@@ -43,6 +43,9 @@ export default function AppShell({ children, homeSnapshot }: { children: React.R
     useApp();
   const pathname = usePathname();
   const isPublicDiscoverPage = pathname.startsWith("/discover");
+  // The homepage is public too. In the static export, hiding its children
+  // behind the client bootstrap leaves crawlers with only a loading skeleton.
+  const isPublicPage = pathname === "/" || isPublicDiscoverPage;
 
   return (
     <div className="min-h-screen text-slate-100 flex flex-col font-sans antialiased selection:bg-indigo-600 selection:text-white relative overflow-x-hidden">
@@ -82,7 +85,7 @@ export default function AppShell({ children, homeSnapshot }: { children: React.R
 
       <main className="flex-1 max-w-7xl w-full mx-auto px-4 sm:px-6 lg:px-8 py-6 sm:py-8 relative z-10">
         {pathname === "/" && homeSnapshot}
-        {loading && !isPublicDiscoverPage ? (
+        {loading && !isPublicPage ? (
           <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} className="space-y-8 py-10">
             <div className="flex flex-col items-center gap-4 py-12">
               <motion.div animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 8, ease: "linear" }} className="w-20 h-20 rounded-[22px] bg-gradient-to-tr from-amber-500 via-rose-500 to-indigo-600 flex items-center justify-center shadow-[0_16px_40px_rgba(244,63,94,0.35)]">

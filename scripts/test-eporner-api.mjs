@@ -175,7 +175,7 @@ check("Discover page components use one main H1 each", pageHeadingComponents.eve
 check("performer profile has a main H1 in loading, error, and loaded states", (pornstarProfileComponent.match(/<h1\b/g) ?? []).length === 3 && pornstarProfileComponent.includes("{performer.name}</h1>"));
 check("brand wordmark is not a page H1", !readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8").includes("<h1"));
 const appShell = readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
-check("public Discover content renders before app bootstrap with a single page H1", appShell.includes("loading && !isPublicDiscoverPage") && appShell.includes("{loadingHeading(pathname)}"));
+check("public homepage and Discover content render before app bootstrap", appShell.includes('const isPublicPage = pathname === "/" || isPublicDiscoverPage') && appShell.includes("loading && !isPublicPage") && appShell.includes("{loadingHeading(pathname)}"));
 check("footer links line up with the homepage catalog sections", appShell.includes('href="/discover/"') && appShell.includes('href="/discover/pornstars/"') && appShell.includes('href="/discover/external/browse/"') && appShell.includes("Videos • Analytics"));
 check("footer nav links carry accent colours", ["text-indigo-300 hover:text-indigo-200", "text-rose-300 hover:text-rose-200", "text-emerald-300 hover:text-emerald-200", "text-sky-300 hover:text-sky-200", "text-amber-300 hover:text-amber-200", "text-purple-300 hover:text-purple-200"].every((classes) => appShell.includes(classes)));
 const discoveryTitles = [
