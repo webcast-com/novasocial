@@ -13,7 +13,7 @@ const description = "Earn loyalty points, join the community feed, and browse va
 const snapshotCategoryNames = getStaticCatalog().categories
   .slice(0, 24)
   .map((category) => category.name);
-const keywords = [...FEED_CATEGORIES, ...snapshotCategoryNames].filter(
+const keywords = ["XXX videos", ...FEED_CATEGORIES, ...snapshotCategoryNames].filter(
   (keyword, index, all) => all.indexOf(keyword) === index,
 );
 

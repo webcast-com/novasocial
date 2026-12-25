@@ -230,7 +230,7 @@ export function videoDetailBody(video, { knownPerformers = new Set() } = {}) {
     "@type": "VideoObject",
     name: video.title,
     description,
-    thumbnailUrl: [`${absoluteUrl("/discover-preview-gated.svg")}`],
+    thumbnailUrl: [video.default_thumb?.src || absoluteUrl("/discover-preview-gated.svg")],
     ...(video.added && Number.isFinite(Date.parse(video.added)) ? { uploadDate: new Date(video.added).toISOString() } : {}),
     ...(Number(video.length_sec) > 0 ? { duration: `PT${Math.floor(Number(video.length_sec))}S` } : {}),
     embedUrl: video.embed,

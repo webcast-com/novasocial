@@ -26,8 +26,8 @@ export default function CuratedVideoPage({ video }: { video: DiscoverVideo }) {
         "@type": "VideoObject",
         name: video.title,
         description: video.description,
-        // Keep real preview images behind consent; crawlers receive a neutral gated placeholder.
-        thumbnailUrl: [`${siteUrl}/discover-preview-gated.svg`],
+        // Crawler-facing metadata advertises the real thumbnail; user-visible previews stay age-gated.
+        thumbnailUrl: [video.thumbnailUrl],
         uploadDate: new Date(video.publishedAt).toISOString(),
         ...(video.durationSeconds ? { duration: `PT${video.durationSeconds}S` } : {}),
         ...(video.playerUrl ? { embedUrl: video.playerUrl } : {}),

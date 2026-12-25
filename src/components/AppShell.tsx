@@ -8,7 +8,7 @@ import Navbar from "@/components/Navbar";
 import NotificationToast from "@/components/NotificationToast";
 import BackgroundOrbs from "@/components/ui/BackgroundOrbs";
 import { PostSkeleton } from "@/components/ui/Skeleton";
-import { Sparkles, Zap, ArrowUpRight, Trophy, Target } from "lucide-react";
+import { Sparkles, Zap, ArrowUpRight, Trophy, Target, Film, UserRound, FolderOpen } from "lucide-react";
 import { useApp } from "@/lib/app-state";
 
 /**
@@ -133,7 +133,7 @@ export default function AppShell({ children, homeSnapshot }: { children: React.R
                 <span className="font-black text-white">VibePulse</span>
                 <span className="px-2 py-0.5 rounded-full bg-emerald-500/15 text-emerald-300 border border-emerald-500/30 text-[10px] font-black uppercase">Live</span>
               </div>
-              <p className="text-xs text-slate-400 leading-relaxed">Realtime gamified loyalty engine. Next.js + Supabase (Postgres, Auth, Storage, Realtime). Earn points for every meaningful interaction.</p>
+              <p className="text-xs text-slate-400 leading-relaxed">Realtime gamified loyalty engine with age-gated video discovery. Next.js + Supabase (Postgres, Auth, Storage, Realtime). Earn points for every meaningful interaction.</p>
               <div className="flex items-center gap-2 pt-1">
                 <span className="text-[11px] font-bold text-slate-500 uppercase tracking-wider">Built with</span>
                 <span className="text-xs">⚡ Next.js 16 • 🐘 Supabase • 🎨 Tailwind • 🔔 Realtime</span>
@@ -182,11 +182,14 @@ export default function AppShell({ children, homeSnapshot }: { children: React.R
             ))}
           </div>
           <div className="flex flex-col sm:flex-row sm:items-center justify-between gap-4 pt-8 border-t border-slate-800/60 text-xs text-slate-500">
-            <div>© {new Date().getFullYear()} VibePulse — Realtime Loyalty Engine • Posts • Quests • DMs • Analytics</div>
-            <div className="flex items-center gap-5">
-              <Link href="/chat/" className="hover:text-white font-bold transition flex items-center gap-1">Groups & DMs <ArrowUpRight className="w-3 h-3" /></Link>
-              <Link href="/quests/" className="hover:text-white font-bold transition flex items-center gap-1">Daily Quests <Target className="w-3 h-3" /></Link>
-              <Link href="/leaderboard/" className="hover:text-white font-bold transition flex items-center gap-1">Leaderboard <Trophy className="w-3 h-3" /></Link>
+            <div>© {new Date().getFullYear()} VibePulse — Realtime Loyalty Engine • Posts • Quests • DMs • Videos • Analytics</div>
+            <div className="flex flex-wrap items-center gap-5">
+              <Link href="/discover/" className="text-indigo-300 hover:text-indigo-200 font-bold transition flex items-center gap-1">Discover <Film className="w-3 h-3" /></Link>
+              <Link href="/discover/pornstars/" className="text-rose-300 hover:text-rose-200 font-bold transition flex items-center gap-1">Pornstars <UserRound className="w-3 h-3" /></Link>
+              <Link href="/discover/external/browse/" className="text-emerald-300 hover:text-emerald-200 font-bold transition flex items-center gap-1">Browse all <FolderOpen className="w-3 h-3" /></Link>
+              <Link href="/chat/" className="text-sky-300 hover:text-sky-200 font-bold transition flex items-center gap-1">Groups & DMs <ArrowUpRight className="w-3 h-3" /></Link>
+              <Link href="/quests/" className="text-amber-300 hover:text-amber-200 font-bold transition flex items-center gap-1">Daily Quests <Target className="w-3 h-3" /></Link>
+              <Link href="/leaderboard/" className="text-purple-300 hover:text-purple-200 font-bold transition flex items-center gap-1">Leaderboard <Trophy className="w-3 h-3" /></Link>
             </div>
           </div>
         </div>
