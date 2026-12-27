@@ -1,14 +1,20 @@
 "use client";
 
-import React, { useState, Suspense } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import React, { useEffect, useState } from "react";
+import { useRouter } from "next/navigation";
 import { Gift, ArrowRight, Lock } from "lucide-react";
 import { registerMember } from "@/lib/client/api";
 
 function JoinContent() {
   const router = useRouter();
-  const searchParams = useSearchParams();
-  const refCode = searchParams.get("ref") || "";
+  const [refCode, setRefCode] = useState("");
+
+  // Read the referral query after hydration so the static export can prerender
+  // the complete join form instead of a loading-only Suspense fallback.
+  useEffect(() => {
+    // eslint-disable-next-line react-hooks/set-state-in-effect
+    setRefCode(new URLSearchParams(window.location.search).get("ref") || "");
+  }, []);
 
   const [name, setName] = useState("");
   const [username, setUsername] = useState("");
@@ -174,9 +180,5 @@ function JoinContent() {
 }
 
 export default function JoinPage() {
-  return (
-    <Suspense fallback={<div className="min-h-screen bg-slate-950 text-slate-400 flex flex-col items-center justify-center gap-3"><h1 className="text-2xl font-black text-white">Join the VibePulse community</h1><p>Loading invitation...</p></div>}>
-      <JoinContent />
-    </Suspense>
-  );
+  return <JoinContent />;
 }

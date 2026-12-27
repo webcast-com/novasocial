@@ -176,6 +176,13 @@ check("performer profile has a main H1 in loading, error, and loaded states", (p
 check("brand wordmark is not a page H1", !readFileSync(path.join(root, "src/components/Navbar.tsx"), "utf8").includes("<h1"));
 const appShell = readFileSync(path.join(root, "src/components/AppShell.tsx"), "utf8");
 check("public homepage and Discover content render before app bootstrap", appShell.includes('const isPublicPage = pathname === "/" || isPublicDiscoverPage') && appShell.includes("loading && !isPublicPage") && appShell.includes("{loadingHeading(pathname)}"));
+const publicRouteFallback = readFileSync(path.join(root, "src/components/PublicRouteFallback.tsx"), "utf8");
+check("public app routes have static prerender content", publicRouteFallback.includes("PUBLIC_ROUTE_CONTENT") && ["/analytics", "/leaderboard", "/reels", "/timeline"].every((route) => publicRouteFallback.includes(`"${route}"`)) && appShell.includes("<PublicRouteFallback content={staticPublicContent} />"));
+check("public prerender fallbacks include descriptions, highlights, and crawlable links", publicRouteFallback.includes("content.description") && publicRouteFallback.includes("content.highlights.map") && publicRouteFallback.includes("<Link"));
+const joinPage = readFileSync(path.join(root, "src/app/join/page.tsx"), "utf8");
+check("join form prerenders instead of a loading-only query fallback", !joinPage.includes("Loading invitation...") && !joinPage.includes("useSearchParams") && joinPage.includes("new URLSearchParams(window.location.search)"));
+const profilePage = readFileSync(path.join(root, "src/app/profile/page.tsx"), "utf8");
+check("profile loading states include static profile content", profilePage.includes("ProfileLoadingFallback") && profilePage.includes("community activity, follower statistics, and account settings"));
 check("footer links line up with the homepage catalog sections", appShell.includes('href="/discover/"') && appShell.includes('href="/discover/pornstars/"') && appShell.includes('href="/discover/external/browse/"') && appShell.includes("Videos • Analytics"));
 check("footer nav links carry accent colours", ["text-indigo-300 hover:text-indigo-200", "text-rose-300 hover:text-rose-200", "text-emerald-300 hover:text-emerald-200", "text-sky-300 hover:text-sky-200", "text-amber-300 hover:text-amber-200", "text-purple-300 hover:text-purple-200"].every((classes) => appShell.includes(classes)));
 const discoveryTitles = [
@@ -241,6 +248,7 @@ check("site-owned sitemap generator runs before build", packageJson.scripts.preb
 const robotsContent = readFileSync(path.join(root, "src/app/robots.ts"), "utf8");
 check("robots.txt explicitly allows the Discover directory and profile paths", robotsContent.includes('"/discover/"') && robotsContent.includes('"/discover/pornstars/"'));
 check("robots.txt advertises the standard sitemap and conditionally advertises the video sitemap", robotsContent.includes("/sitemap.xml") && robotsContent.includes("hasVideoSitemap") && robotsContent.includes("/video-sitemap.xml"));
+check("robots metadata omits the unsupported Host directive", !robotsContent.includes("host:") && !robotsContent.includes("getSiteUrl"));
 check("performer directory and profile metadata are indexable", readFileSync(pornstarPagePath, "utf8").includes("index: true") && readFileSync(pornstarProfilePagePath, "utf8").includes("index: true"));
 check("main sitemap adds checked-in permanent performer profiles", sitemap.includes("getEpornerPerformers()") && sitemap.includes("epornerPerformerPath(performer.id)") && sitemap.includes("url: `${siteUrl}${epornerPerformerPath(performer.id)}`") && !sitemap.includes("/discover/pornstars/profile/?id="));
 check("performer snapshot uses checked-in records and only refreshes related videos", existsSync(performerSnapshotPath) && readFileSync(performerSnapshotPath, "utf8").includes("data/eporner-performers.json") && readFileSync(performerSnapshotPath, "utf8").includes('getJson("/video/search/"') && !readFileSync(performerSnapshotPath, "utf8").includes('getJson("/pornstars/"'));

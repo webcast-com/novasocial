@@ -3,7 +3,7 @@
 import React from "react";
 import Image from "next/image";
 import { User } from "@/types";
-import { motion } from "framer-motion";
+import { motion } from "@/components/motion";
 import { Trophy, Award, Zap, Star, Shield, ChevronRight, Crown, Sparkles } from "lucide-react";
 
 interface Props {

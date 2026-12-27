@@ -17,7 +17,8 @@
     "test:performer-media": "node scripts/test-performer-media.mjs",
     "test:discover": "node scripts/test-discover-catalog.mjs",
     "test:catalog": "node scripts/test-eporner-catalog.mjs",
-    "test:eporner-pipeline": "node scripts/test-eporner-pipeline.mjs"
+    "test:eporner-pipeline": "node scripts/test-eporner-pipeline.mjs",
+    "test:googlebot": "node --test server/test-googlebot-verification.mjs"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.120.0",
@@ -39,6 +40,7 @@
     "@types/node": "22.19.15",
     "@types/react": "19.2.14",
     "@types/react-dom": "19.2.3",
+    "beasties": "^0.5.7",
     "eslint": "9.39.4",
     "eslint-config-next": "16.2.6",
     "postcss": "8.5.8",

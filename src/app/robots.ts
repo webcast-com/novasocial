@@ -1,7 +1,7 @@
 import type { MetadataRoute } from "next";
 import { readFileSync } from "node:fs";
 import path from "node:path";
-import { getSiteUrl, siteUrlForPath } from "@/lib/seo/jsonld";
+import { siteUrlForPath } from "@/lib/seo/jsonld";
 
 // Static metadata routes: exportable to GitHub Pages and cached forever on a server.
 export const dynamic = "force-static";
@@ -22,6 +22,5 @@ export default function robots(): MetadataRoute.Robots {
     // Discover and its detail/category links are public, age-classified SEO pages.
     rules: [{ userAgent: "*", allow: ["/", "/discover/", "/discover/external/", "/discover/pornstars/", "/discover/video/"] }],
     sitemap: sitemaps,
-    host: getSiteUrl(),
   };
 }

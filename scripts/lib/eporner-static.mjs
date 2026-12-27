@@ -418,7 +418,12 @@ export async function updateRobots(outDir) {
   } catch {
     existing = "User-agent: *\nAllow: /\n";
   }
-  const lines = existing.split(/\r?\n/).filter((line) => line.trim() && !/^Sitemap:/i.test(line.trim()));
+  const lines = existing.split(/\r?\n/).filter((line) => {
+    const trimmed = line.trim();
+    // Googlebot ignores the non-standard Host directive. Remove it when
+    // finalizing an older export instead of preserving the Search Console warning.
+    return trimmed && !/^Sitemap\s*:/i.test(trimmed) && !/^Host\s*:/i.test(trimmed);
+  });
   lines.push(`Sitemap: ${absoluteUrl("/sitemap.xml")}`);
   try {
     await readFile(path.join(outDir, "video-sitemap.xml"), "utf8");

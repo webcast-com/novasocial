@@ -11,6 +11,7 @@
  */
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient, usernameToEmail } from "@/lib/supabase/client";
+import { camelizeRow, camelizeRows } from "@/lib/client/rows";
 import { SUPABASE_UPLOAD_BUCKET, isSupabaseConfigured } from "@/lib/supabase/config";
 import { getTierForPoints } from "@/lib/tiers";
 import type {
@@ -39,12 +40,17 @@ function failure(message: string, extra: Record<string, unknown> = {}): any {
   return { success: false, error: message, ...extra };
 }
 
-export function supabase(): SupabaseClient | null {
+/**
+ * Load the Supabase browser singleton on demand. The dynamic import keeps the
+ * SDK (and its realtime/WebSocket implementation) out of the initial shell;
+ * the cached promise also makes concurrent API calls share one request.
+ */
+export function supabase(): Promise<SupabaseClient | null> {
   return getSupabaseBrowserClient();
 }
 
-function requireClient(): SupabaseClient {
-  const client = getSupabaseBrowserClient();
+async function requireClient(): Promise<SupabaseClient> {
+  const client = await getSupabaseBrowserClient();
   if (!client) throw new Error("Supabase is not configured for this build.");
   return client;
 }
@@ -133,7 +139,7 @@ export async function callRpc<T = Record<string, any>>(
   payload: Record<string, unknown> = {}
 ): Promise<Result<T>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client.rpc("app_rpc", { p_action: action, p_payload: payload });
     if (error) return failure(humanizeError(error));
     if (!data || typeof data !== "object") return failure("The server returned an empty response.");
@@ -186,22 +192,11 @@ export function toPublicUser(row: any, rank?: number): User {
 
 
 /**
- * Postgres speaks snake_case, this app speaks camelCase.
- *
- * The former Route Handlers serialised every row before returning it, so the
- * components (and `src/types`) expect camelCase. Rather than snake-casing the
- * UI, rows are normalised here — one place, applied to every read.
+ * Postgres speaks snake_case, this app speaks camelCase. The implementation
+ * lives in a lightweight module so realtime does not import the full API.
+ * Re-export it here for existing API consumers.
  */
-export function camelizeRow<T = Record<string, any>>(row: any): T {
-  if (!row || typeof row !== "object") return row;
-  const out: Record<string, any> = {};
-  for (const [key, value] of Object.entries(row)) {
-    out[key.replace(/_([a-z0-9])/g, (_, character: string) => character.toUpperCase())] = value;
-  }
-  return out as T;
-}
-
-const camelizeRows = <T = any>(rows: unknown): T[] => (Array.isArray(rows) ? rows.map((row) => camelizeRow(row)) : []);
+export { camelizeRow } from "@/lib/client/rows";
 
 /** Profile row → public member (camelCase, tier info, no credentials). */
 export function serializeUser(row: any, rank?: number): User {
@@ -299,7 +294,7 @@ export async function bookmarkedPostIds(postIds: number[]): Promise<Set<number>>
   const ids = new Set<number>();
   if (postIds.length === 0) return ids;
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data: auth } = await client.auth.getUser();
     if (!auth?.user) return ids;
     const { data } = await client
@@ -322,7 +317,7 @@ export async function loadPosts(options: {
   limit?: number;
 } = {}): Promise<Result<{ posts: PostItem[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const feed = options.feed ?? "all";
 
     let query = client
@@ -407,7 +402,7 @@ export async function loadPost(postId: number): Promise<PostItem | null> {
 export async function getCurrentUser(): Promise<User | null> {
   try {
     if (!isSupabaseConfigured) return null;
-    const client = getSupabaseBrowserClient();
+    const client = await getSupabaseBrowserClient();
     if (!client) return null;
     const { data: auth } = await client.auth.getUser();
     if (!auth?.user) return null;
@@ -423,7 +418,7 @@ export async function signIn(username: string, password: string): Promise<Result
   const handle = username.trim().toLowerCase();
   if (!handle || !password) return failure("Username and password are required.");
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client.auth.signInWithPassword({
       email: usernameToEmail(handle),
       password,
@@ -465,7 +460,7 @@ export async function registerMember(input: {
   }
 
   try {
-    const client = requireClient();
+    const client = await requireClient();
 
     // 1. Is this identity already signed in (or restored from storage)? Then
     //    profile creation is all that is left — never a second sign-up.
@@ -525,7 +520,8 @@ async function attachProfile(
 
 export async function signOut(): Promise<void> {
   try {
-    await getSupabaseBrowserClient()?.auth.signOut();
+    const client = await getSupabaseBrowserClient();
+    await client?.auth.signOut();
   } catch {
     /* already signed out */
   }
@@ -537,7 +533,7 @@ export async function signOut(): Promise<void> {
 
 export async function listUsers(): Promise<Result<{ users: User[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     // `users` only grants the public columns (see USER_COLUMNS): `select("*")`
     // is rejected with "permission denied for table users" in production.
     const { data, error } = await client
@@ -554,7 +550,7 @@ export async function listUsers(): Promise<Result<{ users: User[] }>> {
 /** The active happy-hour event, or null. */
 export async function activeFlashEvent(): Promise<any | null> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data } = await client.from("flash_events").select("*").eq("is_active", true).limit(1);
     return data?.[0] ? camelizeRow(data[0]) : null;
   } catch {
@@ -564,7 +560,7 @@ export async function activeFlashEvent(): Promise<any | null> {
 
 export async function listFlashEvents(): Promise<Result<{ events: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client.from("flash_events").select("*").order("id");
     if (error) return failure(humanizeError(error));
     return { success: true, events: camelizeRows(data) };
@@ -575,7 +571,7 @@ export async function listFlashEvents(): Promise<Result<{ events: any[] }>> {
 
 export async function listActivityRules(): Promise<Result<{ rules: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client.from("activity_rules").select("*").order("id");
     if (error) return failure(humanizeError(error));
     return { success: true, rules: camelizeRows(data) };
@@ -586,7 +582,7 @@ export async function listActivityRules(): Promise<Result<{ rules: any[] }>> {
 
 export async function listNotifications(): Promise<Result<{ notifications: any[]; unreadCount: number }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client
       .from("notifications")
       .select("*")
@@ -614,7 +610,7 @@ export async function listActivity(options: {
   limit?: number;
 } = {}): Promise<Result<{ logs: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     let query = client
       .from("activity_logs")
       .select("*")
@@ -648,7 +644,7 @@ export async function listRewards(): Promise<
   Result<{ rewards: any[]; userRedemptions: any[] }>
 > {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const [{ data: rewards, error }, { data: redemptions }] = await Promise.all([
       client.from("rewards").select("*").order("cost_points"),
       client.from("user_rewards").select("*").order("redeemed_at", { ascending: false }),
@@ -674,7 +670,7 @@ export async function listQuests(): Promise<
   Result<{ quests: any[]; userStreakInfo: any; dateKey: string }>
 > {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const dateKey = new Date().toISOString().slice(0, 10);
     const [{ data: activeQuests, error }, { data: me }] = await Promise.all([
       client.from("quests").select("*").eq("is_active", true),
@@ -737,7 +733,7 @@ export async function listIdeas(options: {
   q?: string | null;
 } = {}): Promise<Result<{ ideas: any[]; total: number }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const sort = options.sort === "recent" ? "recent" : "popular";
     let query = client.from("ideas").select("*").limit(100);
     if (options.category && options.category !== "All") query = query.eq("category", options.category);
@@ -777,7 +773,7 @@ export async function listIdeas(options: {
 
 export async function listReferrals(): Promise<Result<{ referrals: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const [{ data: rows, error }, { data: members }] = await Promise.all([
       client.from("referrals").select("*").order("created_at", { ascending: false }),
       client.from("users").select(USER_COLUMNS),
@@ -803,7 +799,7 @@ export async function profileStats(profileId: number): Promise<
   Result<{ stats: { followerCount: number; followingCount: number; isFollowing: boolean } }>
 > {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const [{ data: followers }, { data: following }, { data: me }] = await Promise.all([
       client.from("user_follows").select("id").eq("followed_id", profileId),
       client.from("user_follows").select("id").eq("follower_id", profileId),
@@ -855,7 +851,7 @@ export async function profileStats(profileId: number): Promise<
  */
 export async function listChatGroups(): Promise<Result<{ groups: ChatGroupItem[] }>> {
   try {
-    const { data, error } = await requireClient().rpc("app_community_list");
+    const { data, error } = await (await requireClient()).rpc("app_community_list");
     if (error) return failure(humanizeError(error));
     const groups = ((data as any)?.groups ?? []) as ChatGroupItem[];
     return { success: true, groups };
@@ -875,7 +871,7 @@ export async function listChatMessages(
   groupId: number
 ): Promise<Result<{ messages: ChatMessageItem[]; isMember: boolean }>> {
   try {
-    const { data, error } = await requireClient().rpc("app_chat_messages", { p_group_id: groupId });
+    const { data, error } = await (await requireClient()).rpc("app_chat_messages", { p_group_id: groupId });
     if (error) return failure(humanizeError(error));
     const payload = (data as any) ?? {};
     return {
@@ -892,7 +888,7 @@ export async function communityRoster(groupId: number): Promise<
   Result<{ members: CommunityMemberItem[]; isMember: boolean; myRole: string | null; canModerate: boolean }>
 > {
   try {
-    const { data, error } = await requireClient().rpc("app_community_roster", { p_group_id: groupId });
+    const { data, error } = await (await requireClient()).rpc("app_community_roster", { p_group_id: groupId });
     if (error) return failure(humanizeError(error));
     const payload = (data as any) ?? {};
     const members: CommunityMemberItem[] = (payload.members ?? []).map((row: any) => ({
@@ -926,7 +922,7 @@ export async function startConversation(
   partnerId: number
 ): Promise<Result<{ conversation: any; partner: User }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data: partner } = await client.from("users").select(USER_COLUMNS).eq("id", partnerId).limit(1);
     if (!partner?.[0]) return failure("Member not found.");
     const result = await callRpc<{ conversation: any }>("dm_start", { partnerId });
@@ -943,7 +939,7 @@ export async function startConversation(
 
 export async function listConversations(): Promise<Result<{ conversations: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const me = await getCurrentUser();
     if (!me) return failure("You must be signed in.");
 
@@ -994,7 +990,7 @@ export async function listConversations(): Promise<Result<{ conversations: any[]
 
 export async function listConversationMessages(conversationId: number): Promise<Result<{ messages: any[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data, error } = await client
       .from("direct_messages")
       .select("*")
@@ -1026,7 +1022,7 @@ const LIVE_ROOM_COLUMNS =
  */
 export async function listLiveRooms(): Promise<Result<{ rooms: LiveRoomItem[] }>> {
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const [{ data, error }, me] = await Promise.all([
       client.rpc("app_live_rooms"),
       getCurrentUser(),
@@ -1070,7 +1066,7 @@ export async function listLiveRooms(): Promise<Result<{ rooms: LiveRoomItem[] }>
 /** Host heartbeat: keeps a live room on air and in the public listing. */
 export async function heartbeatLiveRoom(roomId: number): Promise<Result> {
   try {
-    const { data, error } = await requireClient().rpc("app_live_rpc", {
+    const { data, error } = await (await requireClient()).rpc("app_live_rpc", {
       p_action: "live_heartbeat",
       p_payload: { roomId },
     });
@@ -1085,7 +1081,7 @@ export async function heartbeatLiveRoom(roomId: number): Promise<Result> {
 /** Stop being counted as a participant (viewer leaving, or host closing). */
 export async function leaveLiveRoom(roomId: number): Promise<Result> {
   try {
-    const { data, error } = await requireClient().rpc("app_live_rpc", {
+    const { data, error } = await (await requireClient()).rpc("app_live_rpc", {
       p_action: "live_leave",
       p_payload: { roomId },
     });
@@ -1100,7 +1096,7 @@ export async function leaveLiveRoom(roomId: number): Promise<Result> {
 /** Host closing the room (also clears the participant roster). */
 export async function endLiveRoom(roomId: number): Promise<Result> {
   try {
-    const { data, error } = await requireClient().rpc("app_live_rpc", {
+    const { data, error } = await (await requireClient()).rpc("app_live_rpc", {
       p_action: "live_end",
       p_payload: { roomId },
     });
@@ -1166,7 +1162,7 @@ export async function uploadMedia(
   }
 
   try {
-    const client = requireClient();
+    const client = await requireClient();
     const { data: auth } = await client.auth.getUser();
     if (!auth?.user) return failure("Sign in to upload media.");
 

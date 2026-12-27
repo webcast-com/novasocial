@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useEffect } from "react";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "@/components/motion";
 import confetti from "canvas-confetti";
 import { Sparkles, Trophy, X, Zap } from "lucide-react";
 
