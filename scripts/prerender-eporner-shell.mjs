@@ -9,6 +9,8 @@ import { readFile, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
 import { cleanCategories, cleanPerformers, cleanVideos } from "./fetch-eporner-catalog.mjs";
+import { inlineCriticalCss } from "./inline-critical-css.mjs";
+import { auditClientBundle } from "./lib/client-bundle.mjs";
 import {
   ROOT,
   absoluteUrl,
@@ -205,6 +207,7 @@ async function writeDiscoveryText(entries) {
 export async function finalizeExport() {
   const input = await loadInputs();
   const routeCount = await auditRoutes(input);
+  const criticalCss = await inlineCriticalCss({ outDir: OUT_DIR });
   const entries = sitemapEntries(input);
   const sitemapPath = path.join(OUT_DIR, "sitemap.xml");
   const urls = await mergeSitemap(sitemapPath, entries, { outDir: OUT_DIR });
@@ -220,8 +223,9 @@ export async function finalizeExport() {
   const hasVideoSitemap = await writeVideoSitemap({ outDir: OUT_DIR, videos: [...videoRecords.values()] });
   await updateRobots(OUT_DIR);
   await writeDiscoveryText(entries);
-  console.log(`Prerender finalization: audited ${routeCount} routes; ${urls.length} main sitemap URLs; video sitemap ${hasVideoSitemap ? `${videoRecords.size} entries` : "omitted (no complete records)"}.`);
-  return { routeCount, sitemapUrls: urls.length, videoEntries: hasVideoSitemap ? videoRecords.size : 0 };
+  const clientBundle = await auditClientBundle({ outDir: OUT_DIR });
+  console.log(`Prerender finalization: audited ${routeCount} routes; ${urls.length} main sitemap URLs; video sitemap ${hasVideoSitemap ? `${videoRecords.size} entries` : "omitted (no complete records)"}; critical CSS externalized ${criticalCss.pages} page(s); homepage initial JS ${clientBundle.initial.rawBytes} raw / ${clientBundle.initial.gzipBytes} gzip bytes.`);
+  return { routeCount, sitemapUrls: urls.length, videoEntries: hasVideoSitemap ? videoRecords.size : 0, criticalCssPages: criticalCss.pages, clientBundle };
 }
 
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {

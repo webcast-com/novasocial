@@ -3,7 +3,7 @@
 import { useEffect, useRef } from "react";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { getSupabaseBrowserClient } from "@/lib/supabase/client";
-import { camelizeRow } from "@/lib/client/api";
+import { camelizeRow } from "@/lib/client/rows";
 
 export interface RealtimeMessage {
   type:
@@ -240,12 +240,27 @@ export function useRealtime(
 
   useEffect(() => {
     if (userId == null) return;
-    const client = getSupabaseBrowserClient();
-    if (!client) return;
+    let cancelled = false;
+    let unregister: (() => void) | undefined;
 
-    // One stable wrapper per hook instance so unregistration removes exactly
-    // what this effect added, while every dispatch still sees the latest
-    // `onMessage` closure.
-    return registerRealtimeHandler(userId, client, (msg) => handlerRef.current(msg));
+    // The SDK is a separate async chunk. Do not register a handler after this
+    // effect has been cleaned up (for example, during Strict Mode remounting
+    // or a rapid account change).
+    void getSupabaseBrowserClient()
+      .then((client) => {
+        if (cancelled || !client) return;
+        // One stable wrapper per hook instance so unregistration removes exactly
+        // what this effect added, while every dispatch still sees the latest
+        // `onMessage` closure.
+        unregister = registerRealtimeHandler(userId, client, (msg) => handlerRef.current(msg));
+      })
+      .catch((error: unknown) => {
+        if (!cancelled) console.error("Realtime subscription error:", error);
+      });
+
+    return () => {
+      cancelled = true;
+      unregister?.();
+    };
   }, [userId]);
 }

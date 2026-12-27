@@ -3,6 +3,7 @@ import assert from "node:assert/strict";
 import { mkdtemp, mkdir, readFile, rm, writeFile } from "node:fs/promises";
 import { tmpdir } from "node:os";
 import path from "node:path";
+import { gzipSync } from "node:zlib";
 import {
   HUB_MAX_REQUESTS_DEFAULT,
   HUB_PAGE_SIZE,
@@ -15,9 +16,11 @@ import {
   readSortOrders,
 } from "./generate-eporner-seo.mjs";
 import { emptyRouteModules } from "./build-eporner-static.mjs";
+import { inlineCriticalCss } from "./inline-critical-css.mjs";
+import { auditClientBundle } from "./lib/client-bundle.mjs";
 import { cleanPerformers } from "./fetch-eporner-catalog.mjs";
 import { absoluteUrl, getSiteUrl, normalizeBasePath } from "./lib/site-url.mjs";
-import { mergeSitemap, routeFileExists, SITE_URL } from "./lib/eporner-static.mjs";
+import { mergeSitemap, routeFileExists, updateRobots, SITE_URL } from "./lib/eporner-static.mjs";
 import { loadSiteModule } from "./lib/site-module.mjs";
 
 let passed = 0;
@@ -277,6 +280,110 @@ check("absolute URLs retain the deployment prefix", absoluteUrl("/discover/", { 
     await mkdir(path.dirname(unreadable));
     await writeFile(unreadable, "<html></html>", { mode: 0o000 });
     check("an exported page is found without being opened", (await routeFileExists(outDir, "/unreadable/")) && !(await routeFileExists(outDir, "/discover/")));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+{
+  const outDir = await mkdtemp(path.join(tmpdir(), "novasocial-critical-css-"));
+  try {
+    const assetDirectory = path.join(outDir, "_next/static/chunks");
+    const indexPath = path.join(outDir, "index.html");
+    const cssPath = path.join(assetDirectory, "app.css");
+    const css = ".critical{color:red}.unused{color:blue}";
+    await mkdir(assetDirectory, { recursive: true });
+    await writeFile(cssPath, css);
+    await writeFile(indexPath, '<!doctype html><html><head><link rel="stylesheet" href="/_next/static/chunks/app.css"><style>.inline{color:purple}</style></head><body><div class="critical">Hello</div><script>window.fixture = "unchanged";</script></body></html>');
+    const first = await inlineCriticalCss({ outDir });
+    const optimized = await readFile(indexPath, "utf8");
+    const criticalLink = optimized.match(/<link\b[^>]*data-novasocial-critical-css[^>]*>/i)?.[0] || "";
+    const criticalHref = criticalLink.match(/\bhref="([^"]+)"/i)?.[1] || "";
+    const critical = criticalHref ? await readFile(path.join(outDir, "_next", criticalHref.split("/_next/")[1] || path.basename(criticalHref)), "utf8") : "";
+    check("critical CSS is emitted as an asset and the full stylesheet is deferred", first.pages === 1 && criticalLink && critical.includes(".critical") && !critical.includes(".unused{") && !optimized.includes(".critical{color:red}") && optimized.includes('media="print"'));
+    check("component inline styles, the noscript fallback, and the browser payload are preserved", optimized.includes(".inline{color:purple}") && optimized.includes("<noscript>") && optimized.includes("window.fixture") && optimized.includes("data-novasocial-critical-css"));
+    check("the shared stylesheet is not pruned", (await readFile(cssPath, "utf8")) === css);
+    const second = await inlineCriticalCss({ outDir });
+    check("critical CSS finalization is idempotent", second.pages === 0 && (await readFile(indexPath, "utf8")) === optimized);
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+{
+  const outDir = await mkdtemp(path.join(tmpdir(), "novasocial-critical-css-base-"));
+  try {
+    const assetDirectory = path.join(outDir, "_next/static/chunks");
+    await mkdir(assetDirectory, { recursive: true });
+    await writeFile(path.join(assetDirectory, "app.css"), ".critical{color:red}");
+    await writeFile(path.join(outDir, "index.html"), '<html><head><link rel="stylesheet" href="/novasocial/_next/static/chunks/app.css"></head><body><div class="critical">Hello</div></body></html>');
+    const result = await inlineCriticalCss({ outDir, publicPath: "/novasocial/" });
+    const optimized = await readFile(path.join(outDir, "index.html"), "utf8");
+    const criticalLink = optimized.match(/<link\b[^>]*data-novasocial-critical-css[^>]*>/i)?.[0] || "";
+    const criticalHref = criticalLink.match(/\bhref="([^"]+)"/i)?.[1] || "";
+    const critical = criticalHref ? await readFile(path.join(outDir, "_next", criticalHref.split("/_next/")[1] || path.basename(criticalHref)), "utf8") : "";
+    check("critical CSS resolves assets below a deployment base path", result.pages === 1 && criticalHref.startsWith("/novasocial/_next/") && critical.includes(".critical") && optimized.includes('media="print"'));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+{
+  const outDir = await mkdtemp(path.join(tmpdir(), "novasocial-robots-"));
+  try {
+    const robotsPath = path.join(outDir, "robots.txt");
+    await writeFile(robotsPath, "User-agent: *\nAllow: /\nHost: https://nova.hyper.co.ke\nSitemap: https://old.example/sitemap.xml\n");
+    await updateRobots(outDir);
+    const robots = await readFile(robotsPath, "utf8");
+    check("robots finalizer removes the unsupported Host directive", !/^Host\s*:/im.test(robots) && !robots.includes("old.example"));
+    check("robots finalizer retains the canonical sitemap", robots.includes(`Sitemap: ${absoluteUrl("/sitemap.xml")}`));
+  } finally {
+    await rm(outDir, { recursive: true, force: true });
+  }
+}
+
+{
+  const outDir = await mkdtemp(path.join(tmpdir(), "novasocial-client-bundle-"));
+  try {
+    const chunks = path.join(outDir, "_next/static/chunks");
+    await mkdir(chunks, { recursive: true });
+    const home = "console.log('home');";
+    const polyfill = "polyfill";
+    const sdk = "class GoTrueClient {}";
+    const motion = "createDomVisualElement";
+    await writeFile(path.join(chunks, "home.js"), home);
+    await writeFile(path.join(chunks, "polyfill.js"), polyfill);
+    await writeFile(path.join(chunks, "sdk.js"), sdk);
+    await writeFile(path.join(chunks, "motion.js"), motion);
+    const statsPath = path.join(outDir, "route-stats.json");
+    await writeFile(statsPath, JSON.stringify([{ route: "/", firstLoadChunkPaths: [".next/static/chunks/home.js"] }]));
+    const html = (scripts) => `<!doctype html><html><body><section data-static-home-catalog>XXX videos</section>${scripts}</body></html>`;
+    const homeScript = '<script src="/novasocial/_next/static/chunks/home.js" async></script>';
+    const polyfillScript = '<script src="/novasocial/_next/static/chunks/polyfill.js" noModule></script>';
+    const indexPath = path.join(outDir, "index.html");
+    await writeFile(indexPath, html(`${homeScript}${polyfillScript}`));
+    const result = await auditClientBundle({ outDir, statsPath });
+    check(
+      "bundle audit measures modern initial scripts and preserves the static catalog",
+      result.initial.rawBytes === Buffer.byteLength(home)
+        && result.initial.gzipBytes === gzipSync(home, { level: 9 }).length
+        && result.polyfill.rawBytes === Buffer.byteLength(polyfill)
+        && result.route.rawBytes === result.initial.rawBytes
+        && result.deferredSdkChunks.includes("sdk.js")
+        && result.staticHome,
+    );
+
+    await writeFile(indexPath, html(`${homeScript}<script src="/novasocial/_next/static/chunks/sdk.js" async></script>`));
+    await assert.rejects(() => auditClientBundle({ outDir, statsPath }), /Supabase SDK/);
+    check("bundle audit rejects an SDK chunk in the initial path", true);
+
+    await writeFile(indexPath, html(`${homeScript}<script src="/novasocial/_next/static/chunks/motion.js" async></script>`));
+    await assert.rejects(() => auditClientBundle({ outDir, statsPath }), /Motion renderer/);
+    check("bundle audit rejects the full Motion renderer in the initial path", true);
+
+    await writeFile(indexPath, html(`${homeScript}<style data-novasocial-critical-css>.critical{color:red}</style>`));
+    await assert.rejects(() => auditClientBundle({ outDir, statsPath }), /Critical CSS must be externalized/);
+    check("bundle audit rejects inline critical CSS in the homepage HTML", true);
   } finally {
     await rm(outDir, { recursive: true, force: true });
   }

@@ -29,7 +29,7 @@ import {
 import { formatDistanceToNow } from "date-fns";
 import { callRpc, loadPosts, uploadMedia } from "@/lib/client/api";
 import { FEED_CATEGORIES } from "@/lib/feed-categories";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "@/components/motion";
 
 interface Props {
   currentUser: User | null;

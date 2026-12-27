@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useCallback, useEffect, useRef, useState } from "react";
-import type { RealtimeChannel } from "@supabase/supabase-js";
+import type { RealtimeChannel, SupabaseClient } from "@supabase/supabase-js";
 import { LiveRoomItem, User } from "@/types";
 import {
   AudioLines,
@@ -89,6 +89,9 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
   // Offers in flight, so a presence sync cannot start a second negotiation.
   const negotiating = useRef(new Set<number>());
   const signalChannel = useRef<RealtimeChannel | null>(null);
+  const clientRef = useRef<SupabaseClient | null>(null);
+  // Invalidates an async channel open when a room is closed or retried.
+  const signalChannelRequest = useRef(0);
   const localStreamRef = useRef<MediaStream | null>(null);
   const roomRef = useRef<LiveRoomItem | null>(null);
   const isHostRef = useRef(false);
@@ -228,9 +231,20 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
   );
 
   const stopSignalChannel = useCallback(() => {
-    if (signalChannel.current) {
-      void supabase()?.removeChannel(signalChannel.current);
-      signalChannel.current = null;
+    signalChannelRequest.current += 1;
+    const channel = signalChannel.current;
+    signalChannel.current = null;
+    if (!channel) return;
+
+    // A channel can only exist after its client has loaded, so normally this
+    // removal stays synchronous. The fallback covers a module reset during
+    // Fast Refresh without leaving an unhandled promise.
+    if (clientRef.current) {
+      void clientRef.current.removeChannel(channel);
+    } else {
+      void supabase()
+        .then((client) => client?.removeChannel(channel))
+        .catch(() => undefined);
     }
   }, []);
 
@@ -264,10 +278,17 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
 
   /** Join the room's broadcast channel and wire up the signalling protocol. */
   const openSignalChannel = useCallback(
-    (room: LiveRoomItem, isHost: boolean) => {
-      const client = supabase();
-      if (!client || !currentUser) return;
-      stopSignalChannel();
+    async (room: LiveRoomItem, isHost: boolean) => {
+      const request = ++signalChannelRequest.current;
+      const user = currentUser;
+      if (!user) return;
+      const client = await supabase().catch(() => null);
+      if (!client || request !== signalChannelRequest.current) return;
+
+      clientRef.current = client;
+      const previous = signalChannel.current;
+      signalChannel.current = null;
+      if (previous) void client.removeChannel(previous);
       isHostRef.current = isHost;
       setConnecting(!isHost);
 
@@ -275,12 +296,12 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
         .channel(`live-room:${room.id}`, {
           config: {
             broadcast: { self: false },
-            presence: { key: String(currentUser.id) },
+            presence: { key: String(user.id) },
           },
         })
         .on("broadcast", { event: "signal" }, ({ payload }: { payload: Signal & { toUserId?: number } }) => {
-          if (!payload || payload.fromUserId === currentUser.id) return;
-          if (payload.toUserId && payload.toUserId !== currentUser.id) return;
+          if (!payload || payload.fromUserId === user.id) return;
+          if (payload.toUserId && payload.toUserId !== user.id) return;
           const from = payload.fromUserId;
 
           if (payload.type === "viewer_ready") {
@@ -328,7 +349,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
             // late joiners, viewers that refreshed, and viewers that lost their
             // peer when the network changed.
             for (const viewer of audience) {
-              if (viewer.userId === currentUser.id) continue;
+              if (viewer.userId === user.id) continue;
               if (!peers.current.has(viewer.userId)) void offerViewer(viewer.userId);
             }
             for (const id of Array.from(peers.current.keys())) {
@@ -361,7 +382,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
         })
         .subscribe((status) => {
           if (status === "SUBSCRIBED") {
-            void channel.track({ userId: currentUser.id, role: isHost ? "host" : "viewer", mode: room.mode });
+            void channel.track({ userId: user.id, role: isHost ? "host" : "viewer", mode: room.mode });
             if (!isHost) sendSignal(room.hostId, { type: "viewer_ready" });
             return;
           }
@@ -382,13 +403,14 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
       onShowToast,
       sendSignal,
       stopLocal,
-      stopSignalChannel,
     ]
   );
 
-  useEffect(() => stopLocal, [stopLocal]);
+  const currentUserId = currentUser?.id;
+  // Also tear down when the signed-in account changes, not only on unmount.
+  useEffect(() => stopLocal, [currentUserId, stopLocal]);
 
-  useRealtime(currentUser?.id, (event) => {
+  useRealtime(currentUserId, (event) => {
     if (event.type !== "live_room") return;
     const room = event.payload?.room;
     if (room?.id && room.status === "ended" && roomRef.current?.id === room.id && !isHostRef.current) {
@@ -465,7 +487,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
       const room = { ...data.room, host: currentUser, viewerCount: 1, isJoined: true };
       setActiveRoom(room);
       setViewers(1);
-      openSignalChannel(room, true);
+      void openSignalChannel(room, true);
       setShowStart(false);
       setTitle("");
       setDescription("");
@@ -484,7 +506,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
     const joined = { ...room, isJoined: true };
     setActiveRoom(joined);
     setConnecting(true);
-    openSignalChannel(joined, false);
+    void openSignalChannel(joined, false);
   };
 
   const end = async () => {
@@ -575,7 +597,7 @@ export default function LiveBroadcast({ currentUser, onShowToast }: Props) {
                     {connecting ? "Connecting to the host’s stream…" : "Waiting for the host’s stream…"}
                   </p>
                   <button
-                    onClick={() => openSignalChannel(activeRoom, false)}
+                    onClick={() => void openSignalChannel(activeRoom, false)}
                     className="text-xs font-black uppercase tracking-wider text-rose-300 hover:text-rose-200"
                   >
                     Retry connection

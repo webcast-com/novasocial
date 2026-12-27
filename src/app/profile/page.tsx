@@ -2,6 +2,7 @@
 
 import React, { useState, useEffect, Suspense } from "react";
 import Image from "next/image";
+import Link from "next/link";
 import { useRouter, useSearchParams } from "next/navigation";
 import { SocialProfileStats, User } from "@/types";
 import ShareInvite from "@/components/ShareInvite";
@@ -42,6 +43,27 @@ const PRESET_AVATARS = [
   "https://images.unsplash.com/photo-1573496359142-b8d87734a5a2?w=200&auto=format&fit=crop&q=80",
   "https://images.unsplash.com/photo-1438761681033-6461ffad8d80?w=200&auto=format&fit=crop&q=80",
 ];
+
+function ProfileLoadingFallback() {
+  return (
+    <div className="min-h-screen bg-slate-950 text-slate-300 flex items-center justify-center p-6">
+      <div className="w-full max-w-md rounded-3xl border border-slate-800 bg-slate-900/70 p-8 text-center">
+        <UserCircle2 className="mx-auto h-10 w-10 text-indigo-300" aria-hidden="true" />
+        <h1 className="mt-4 text-2xl font-black text-white">Member profile</h1>
+        <p className="mt-3 text-sm leading-relaxed text-slate-400">
+          View a VibePulse member&apos;s profile, community activity, follower statistics, and account settings.
+        </p>
+        <div className="mt-5 flex items-center justify-center gap-2 text-sm font-bold text-slate-300" role="status">
+          <Loader2 className="h-4 w-4 animate-spin text-indigo-400" aria-hidden="true" />
+          Loading profile…
+        </div>
+        <Link href="/leaderboard/" className="mt-5 inline-flex min-h-11 items-center text-sm font-bold text-indigo-200 hover:text-white">
+          Browse the community leaderboard
+        </Link>
+      </div>
+    </div>
+  );
+}
 
 function ProfileContent() {
   const router = useRouter();
@@ -190,15 +212,7 @@ function ProfileContent() {
       : `https://nova.hyper.co.ke/join?ref=${user?.referralCode || "PULSE"}`;
 
   if (loading) {
-    return (
-      <div className="min-h-screen bg-slate-950 text-slate-400 flex items-center justify-center">
-        <div className="flex flex-col items-center gap-3">
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
-          <h1 className="text-lg font-black text-white">Member profile</h1>
-          <span className="text-sm font-bold">Loading profile…</span>
-        </div>
-      </div>
-    );
+    return <ProfileLoadingFallback />;
   }
 
   if (!user) {
@@ -598,14 +612,7 @@ function ProfileContent() {
 
 export default function ProfilePage() {
   return (
-    <Suspense
-      fallback={
-        <div className="min-h-screen bg-slate-950 text-slate-400 flex flex-col items-center justify-center gap-3">
-          <h1 className="text-lg font-black text-white">Member profile</h1>
-          <Loader2 className="w-8 h-8 animate-spin text-indigo-400" />
-        </div>
-      }
-    >
+    <Suspense fallback={<ProfileLoadingFallback />}>
       <ProfileContent />
     </Suspense>
   );

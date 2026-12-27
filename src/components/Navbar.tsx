@@ -5,7 +5,7 @@ import Image from "next/image";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { User } from "@/types";
-import { motion, AnimatePresence } from "framer-motion";
+import { motion, AnimatePresence } from "@/components/motion";
 import { Zap, Shield, UserCircle2, LogOut, ChevronDown, Copy, Check, LogIn } from "lucide-react";
 import NotificationBell from "@/components/NotificationBell";
 
