@@ -14,6 +14,7 @@
 import { mkdir, readFile, rename, writeFile } from "node:fs/promises";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
+import { loadSiteModuleSync } from "./lib/site-module.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const API_BASE = (process.env.NEXT_PUBLIC_EPORNER_API_BASE || "https://www.eporner.com/api/v2").replace(/\/+$/, "");
@@ -148,6 +149,12 @@ function videoEmbedUrl(value, id) {
   return url;
 }
 
+/** Wording that suggests a minor or rape never enters the catalog: no snapshot,
+ *  no page and no sitemap entry. The rule is shared with the site. */
+function describesAbuse(listing) {
+  return loadSiteModuleSync("reel-keywords").describesAbuse(listing);
+}
+
 /** Normalize one API listing, rejecting incomplete or mismatched URLs. */
 export function cleanVideo(video) {
   if (!video || !VIDEO_ID.test(String(video.id || ""))) return null;
@@ -173,6 +180,7 @@ export function cleanVideo(video) {
     categories,
     pornstars: performers,
   };
+  if (describesAbuse(output)) return null;
   if (thumbnail) {
     output.default_thumb = {
       size: ["small", "medium", "big"].includes(video.default_thumb?.size) ? video.default_thumb.size : "medium",

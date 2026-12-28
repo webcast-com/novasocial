@@ -1,3 +1,4 @@
+import { describesAbuse } from "./reel-keywords";
 import type {
   EpornerCategory,
   EpornerPornstarRef,
@@ -117,13 +118,16 @@ export function normalizeLiveVideos(value: unknown): EpornerVideo[] {
     const pornstars = Array.isArray(video.pornstars)
       ? video.pornstars.map(performerRef).filter((performer): performer is EpornerPornstarRef => Boolean(performer))
       : [];
+    const keywords = text(video.keywords, 400);
+    // Same rule as the build: wording that suggests a minor or rape is never shown.
+    if (describesAbuse({ title, keywords, categories })) continue;
     const defaultThumb = thumbnail(video.default_thumb) ?? undefined;
     const qualityValue = quality(video.quality);
     seen.add(id);
     output.push({
       id,
       title,
-      keywords: text(video.keywords, 400),
+      keywords,
       views: nonNegative(video.views),
       rate: text(video.rate, 20),
       url,

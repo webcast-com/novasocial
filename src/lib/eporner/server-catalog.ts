@@ -2,6 +2,7 @@ import { existsSync, readFileSync } from "node:fs";
 import path from "node:path";
 import { getEpornerCategories } from "./category-catalog";
 import { getEpornerPerformers } from "./performer-catalog";
+import { describesAbuse } from "./reel-keywords";
 import type { EpornerCategory, EpornerPornstar, EpornerPornstarRef, EpornerThumbnail, EpornerVideo } from "./types";
 
 /** Build-time only catalog loader. The ignored manifest is written before
@@ -186,7 +187,8 @@ function stringIds(value: unknown, allowed: Set<string>): string[] {
 /** Drop unsafe optional media and malformed nested links instead of passing
  * them through to a client component after consent. */
 function sanitizeVideo(value: unknown): EpornerVideo | null {
-  if (!validVideo(value)) return null;
+  // A listing worded as a minor or rape is left out even if an older snapshot holds it.
+  if (!validVideo(value) || describesAbuse(value)) return null;
   const { default_thumb: _thumb, thumbs: _thumbs, categories: _categories, pornstars: _performers, ...required } = value;
   const categories = Array.isArray(value.categories)
     ? value.categories.map(validCategoryRef).filter((category): category is EpornerCategory => Boolean(category))

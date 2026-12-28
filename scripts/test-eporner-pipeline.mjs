@@ -60,6 +60,18 @@ check("OpenAPI supplies all supported sort orders", readSortOrders().length === 
 check("malformed request budgets fall back safely", readRequestBudget("not-a-number") === HUB_MAX_REQUESTS_DEFAULT && readRequestBudget("2.9") === 2);
 check("browser live refresh is bounded to five minutes", LIVE_CATALOG_REFRESH_MS === 5 * 60 * 1000);
 check("live provider rows are validated and deduplicated", normalizeLiveVideos([first, first, { ...first, id: `${first.id}extra` }]).length === 1);
+const flaggedLive = {
+  ...first,
+  id: "abcdefghijm",
+  title: "abg esemaa kesakitan",
+  url: "https://www.eporner.com/video-abcdefghijm/",
+  embed: "https://www.eporner.com/embed/abcdefghijm/",
+};
+check("live provider rows worded as a minor or rape are left out", normalizeLiveVideos([first, flaggedLive]).map((item) => item.id).join(",") === first.id);
+const clientSource = await readFile(new URL("../src/lib/eporner/client.ts", import.meta.url), "utf8");
+check("every provider search result passes the wording check before it is shown", clientSource.includes("describesAbuse") && clientSource.includes("filter((video) => !describesAbuse(video))"));
+const serverCatalogSource = await readFile(new URL("../src/lib/eporner/server-catalog.ts", import.meta.url), "utf8");
+check("a listing worded as a minor or rape is dropped even when an older snapshot holds it", serverCatalogSource.includes("describesAbuse(value)"));
 check("live merge puts new results first and retains fallback", mergeLiveVideos([second], [first], 2).map((item) => item.id).join(",") === `${second.id},${first.id}`);
 check("live merge honors its display cap", mergeLiveVideos([second], [first], 1).length === 1 && mergeLiveVideos([second], [first], 0).length === 0);
 
