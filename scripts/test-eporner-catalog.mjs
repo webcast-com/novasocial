@@ -71,6 +71,8 @@ check("an off-site player URL is rejected", cleanVideo({ ...video, embed: "https
 check("a non-HTTPS external player is rejected", cleanVideo({ ...video, embed: "http://www.eporner.com/embed/AbCdEf12345/" }) === null);
 check("an incomplete video without a player is rejected", cleanVideo({ ...video, embed: "" }) === null);
 check("duplicate video IDs are collapsed", cleanVideos([video, video]).length === 1);
+check("a listing worded as a minor or rape never enters the catalog", cleanVideo({ ...video, title: "abg esemaa kesakitan banget" }) === null && cleanVideo({ ...video, keywords: "outdoor, schoolgirl" }) === null && cleanVideo({ ...video, categories: [{ ...category, name: "Schoolgirl", slug: "schoolgirl" }] }) === null);
+check("an ordinary listing still passes the wording check", cleanVideo(video)?.id === id && cleanVideos([video, { ...video, id: "AbCdEf12346", title: "Schoolgirl" }]).length === 1);
 check("excluded category slugs are not refreshed", cleanCategories([{ ...category, id: 0, name: "Teen", slug: "teens", url: "https://www.eporner.com/cat/teens/" }]).length === 0);
 check("category slugs are deduplicated", cleanCategories([category, category]).length === 1);
 check("the checked-in directory remains exactly 100 valid records", cleanPerformers(JSON.parse(readFileSync(path.join(root, "data/eporner-performers.json"), "utf8")).performers).length === 100);

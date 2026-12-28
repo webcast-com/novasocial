@@ -24,6 +24,7 @@ import type {
   EpornerVideoFields,
   EpornerSearchOrder,
 } from "./types";
+import { describesAbuse } from "./reel-keywords";
 
 export const EPORNER_API_BASE =
   process.env.NEXT_PUBLIC_EPORNER_API_BASE ?? "https://www.eporner.com/api/v2";
@@ -119,12 +120,21 @@ export interface SearchVideosParams {
   lang?: string;
 }
 
-export function searchVideos(params: SearchVideosParams = {}): Promise<EpornerSearchResult> {
+/**
+ * Every provider listing the site shows comes through here, so this is where
+ * wording that suggests a minor or rape is left out. The result is a copy: the
+ * provider's own totals and pages stay as reported.
+ */
+export async function searchVideos(params: SearchVideosParams = {}): Promise<EpornerSearchResult> {
   const { fields, ...rest } = params;
-  return request<EpornerSearchResult>("/video/search/", {
+  const result = await request<EpornerSearchResult>("/video/search/", {
     ...rest,
     fields: fields?.length ? fields.join(",") : undefined,
   });
+  return {
+    ...result,
+    videos: (Array.isArray(result.videos) ? result.videos : []).filter((video) => !describesAbuse(video)),
+  };
 }
 
 export interface GetVideoParams {
@@ -145,7 +155,8 @@ export async function getVideo(id: string, params: GetVideoParams = {}): Promise
     ...rest,
     fields: fields?.length ? fields.join(",") : undefined,
   });
-  return Array.isArray(data) ? null : data;
+  if (Array.isArray(data) || describesAbuse(data)) return null;
+  return data;
 }
 
 // ---------------------------------------------------------------------------

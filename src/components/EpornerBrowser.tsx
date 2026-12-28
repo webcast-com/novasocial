@@ -28,7 +28,7 @@ import {
 import { AGE_CONFIRM_EVENT, AGE_KEY, DISCOVER_RETURN_KEY } from "@/lib/eporner/constants";
 import { getCategoryChipClasses } from "@/lib/eporner/category-colors";
 import { epornerCategoryHref, getEpornerCategories, getEpornerCategoryByName } from "@/lib/eporner/category-catalog";
-import { cleanKeyword } from "@/lib/eporner/reel-keywords";
+import { cleanKeyword, describesAbuse } from "@/lib/eporner/reel-keywords";
 import { dropRemovedSavedVideos } from "@/lib/eporner/removed-videos";
 import { getSavedVideos, toggleSavedVideo, type SavedEpornerVideo } from "@/lib/eporner/saved-videos";
 import type { EpornerCategory, EpornerSearchOrder, EpornerVideo } from "@/lib/eporner/types";
@@ -36,6 +36,12 @@ import type { EpornerCategory, EpornerSearchOrder, EpornerVideo } from "@/lib/ep
 const PER_PAGE = 24;
 const RESULTS_CACHE_KEY = "vibepulse:eporner:last-results";
 const RESULTS_CACHE_MAX_AGE_MS = 30 * 60 * 1000;
+
+/** A grid restored from the session cache skips listings that describe a minor
+ *  or rape, even when an older cache still holds them. */
+function listedVideos(videos: EpornerVideo[]): EpornerVideo[] {
+  return videos.filter((video) => !describesAbuse(video));
+}
 
 interface CachedResults {
   query: string;
@@ -161,9 +167,10 @@ export default function EpornerBrowser() {
             cacheAge < RESULTS_CACHE_MAX_AGE_MS &&
             Array.isArray(cached.videos)
           ) {
-            preserveCachedPages = cached.page === nextPage && cached.videos.length > PER_PAGE;
-            videosRef.current = cached.videos;
-            setVideos(cached.videos);
+            const cachedVideos = listedVideos(cached.videos);
+            preserveCachedPages = cached.page === nextPage && cachedVideos.length > PER_PAGE;
+            videosRef.current = cachedVideos;
+            setVideos(cachedVideos);
             setTotalPages(cached.totalPages);
             setTotalCount(cached.totalCount);
             setPage(cached.page);
